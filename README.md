@@ -2,12 +2,13 @@
 
 UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by building a reproducible pipeline from public records to municipal service metrics.
 
-**Phase 0 · Project foundation.** You can start Dagster locally, load the project and retain execution history across restarts. No NYC 311 data is downloaded or processed yet.
+**Phase 2A · NYC 311 source profiling.** Materializing the profile reads NYC metadata and three fields from one request in memory. Dagster keeps the health summary and execution history. No service request dataset is stored.
 
 | Status | Technology and scope |
 | --- | --- |
 | Implemented | Python 3.12, uv, Dagster OSS, PowerShell launcher and SQLite orchestration metadata |
-| Proposed | pytest smoke test for definition loading |
+| Implemented | HTTPX resource with offline pytest coverage |
+| Implemented | Dagster component registration and offline definition-loading test |
 | Planned | NYC Open Data ingestion, Parquet and DuckDB analytics, dbt Core transformations, PostgreSQL and GitHub Actions |
 
 ## Set up on Windows
@@ -25,10 +26,10 @@ uv --version
 git --version
 ```
 
-For a fresh checkout before the foundation merges, clone the feature branch. Once merged, omit `--branch feature/project-foundation` to use the default branch.
+Clone the default branch for the latest merged version. To review Phase 2A before it merges, use `git switch feature/nyc311-source-profile` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
 
 ```powershell
-git clone --branch feature/project-foundation https://github.com/raobhaskara/urbanpulse-311.git
+git clone https://github.com/raobhaskara/urbanpulse-311.git
 Set-Location urbanpulse-311
 ```
 
@@ -46,13 +47,49 @@ uv run dagster --version
 ```powershell
 uv lock --check
 uv run dg check toml
+uv run dg check yaml
 uv run dg check defs
 uv run dg list defs --json
 ```
 
-The first three checks verify lockfile consistency, project configuration and definition loading. Expect six empty lists from the last command. Phase 0 has no registered assets, checks, jobs, resources, schedules or sensors.
+These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list one executable asset (`nyc311_source_profile` in `source_monitoring`) and one resource (`socrata`). The other four lists are empty.
 
-**Testing proposal.** A future pytest smoke test would run `dg check defs` from the repository root and fail with the CLI output on a nonzero exit. It should continue to pass as definitions are added. No automated test is installed yet.
+## Test the Socrata resource
+
+Run `uv run --locked pytest -q` from the repository root. The tests initialize the [resource](src/urbanpulse_311/resources/socrata.py) through Dagster and replace the HTTP transport and retry delays. No credentials or live API calls are needed. Run `uv run --locked pytest -q tests/test_definitions.py` for the [discovery smoke test](tests/test_definitions.py) alone. It removes the token from the test environment and blocks DNS lookups and socket connections.
+
+The resource supports metadata reads and explicit field samples (default one row, maximum ten) on NYC Open Data. At execution time it reads the optional `SOCRATA_APP_TOKEN` from the environment. For local dg commands, use [.env.example](.env.example) as a template for a private `.env` file. Leave the value blank for anonymous reads. Never put credentials in the template.
+
+Transient failures have a four-attempt ceiling per request, including the first call. Backoff starts at two seconds with jitter. A server delay above 60 seconds fails the request for later handling.
+
+## How the profile works
+
+The [project entry point](src/urbanpulse_311/definitions.py) scans `defs/` and finds [the YAML instance](src/urbanpulse_311/defs/nyc311_source/defs.yaml). Its type points to [SocrataProfileComponent](src/urbanpulse_311/components/socrata_profile_component.py). The component supplies the existing asset and a resource keyed by `socrata`, matching the asset parameter.
+
+Discovery makes the asset available in the catalog without executing it. After starting or reloading the code location, look under `source_monitoring`. The first live run succeeded on December 20, 2026. View the latest materialization to inspect its metadata without querying NYC again. During execution the profile follows these steps.
+
+1. **Check the schema.** The [source contract](src/urbanpulse_311/contracts/nyc311.py) verifies the dataset ID, nine required columns and their types. It resolves the identifier column by ID to `unique_key`. This checks key configuration only. A closing date may be absent on an open request even though its column must exist.
+2. **Check publication age.** Compare `rowsUpdatedAt` with UTC. Through 36 hours is healthy, over 36 through 48 warns, and over 48 fails by default. These are configurable operational thresholds. A timestamp over five minutes ahead fails. Recent publication cannot guarantee complete business data.
+3. **Probe one row.** The [asset](src/urbanpulse_311/assets/source_profile.py) asks the resource for the key, creation time and hidden Socrata update time. A blank key or invalid timestamp fails the run. It never counts the table.
+4. **Report the result.** A successful call returns typed metadata for the Dagster event log. Failures identify the stage without including row contents. The resource handles HTTP retries and the asset has zero retries.
+
+See [offline examples](tests/test_source_profile.py) for how to simulate a stale publication, a missing column and a failed API call.
+
+## Interpret publication freshness
+
+In the asset catalog, open `source_monitoring` → `nyc311_source_profile` and select a materialization. Read `profiled_at` alongside `publication_timestamp`, `publication_age_hours` and `freshness_status`. Viewing these values does not call NYC. Materializing again makes new requests.
+
+The [contract](src/urbanpulse_311/contracts/nyc311.py) converts the dataset's `rowsUpdatedAt` Unix seconds to UTC and subtracts that time from the profile check time. On December 20, 2026, the check at 18:45:14 UTC saw a publication time of 02:33:01 UTC, about 16 hours and 12 minutes earlier.
+
+| Publication age at check time | Default behavior |
+| --- | --- |
+| Up to and including 36 hours | HEALTHY, continue to the one-row probe |
+| Over 36 through 48 hours | WARNING, log the delay and continue to the probe |
+| Over 48 hours | Fail before the probe and inspect the failed run for details |
+
+The age thresholds are configurable through `warning_hours` and `stale_hours`. They allow extra time around the expected daily refresh and are project policy. Missing or invalid timestamps fail. Up to five minutes of clock skew counts as zero age. Larger future offsets fail.
+
+This manual check records a snapshot. A previous HEALTHY result can remain visible after a later run fails, so check the latest run status too. An update to an old request can make the publication recent even if today's requests are missing. The profile does not prove completeness, validate every key or run continuously.
 
 ## Start Dagster with persistent history
 
@@ -90,7 +127,7 @@ Only stop a process after confirming it belongs to this checkout. Avoid terminat
 
 - [Definitions entry point](src/urbanpulse_311/definitions.py) loads [project definitions](src/urbanpulse_311/defs/).
 - [Project configuration](pyproject.toml) and [lockfile](uv.lock) describe the Python environment.
-- [Launcher](scripts/start-dagster.ps1) manages local startup. [Tests](tests/) currently contains a package initializer.
+- [Launcher](scripts/start-dagster.ps1) manages local startup. [Tests](tests/) cover the resource, contract, asset and discovery with synthetic fixtures.
 - [Project status](PROJECT_STATUS.md) records validation evidence, limitations and the roadmap.
 
 Use short-lived branches, Conventional Commits and pull requests into `main`. See [engineering instructions](AGENTS.md) for review and approval requirements.
