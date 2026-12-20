@@ -1,4 +1,3 @@
-from collections.abc import Iterator
 from email.utils import formatdate
 from time import time
 from unittest.mock import Mock
@@ -6,30 +5,10 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from urbanpulse_311.resources import socrata
 from urbanpulse_311.resources.socrata import SocrataError, SocrataResource
 
 DATASET = "erm2-nwe9"
 FIELDS = ("unique_key", "created_date", ":updated_at")
-
-
-@pytest.fixture
-def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[Mock]:
-    monkeypatch.delenv("SOCRATA_APP_TOKEN", raising=False)
-    handler = Mock()
-    client = httpx.Client
-    clients = []
-
-    def factory(**kwargs) -> httpx.Client:
-        instance = client(transport=httpx.MockTransport(handler), **kwargs)
-        clients.append(instance)
-        return instance
-
-    monkeypatch.setattr(socrata.httpx, "Client", factory)
-    monkeypatch.setattr(socrata, "sleep", handler.wait)
-    monkeypatch.setattr(socrata.random, "uniform", lambda *_: 0.5)
-    yield handler
-    assert all(instance.is_closed for instance in clients)
 
 
 def test_profile_requests(api: Mock, metadata_payload: dict, sample_payload: list[dict]) -> None:

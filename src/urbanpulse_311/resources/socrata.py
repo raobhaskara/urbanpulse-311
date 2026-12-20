@@ -1,12 +1,14 @@
 """Execution-scoped Socrata reads for NYC Open Data."""
 
+import logging
 import os
 import random
 import re
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from math import isfinite
-from time import sleep
+from time import monotonic, sleep
 from typing import Any
 
 import dagster as dg
@@ -21,6 +23,29 @@ class SocrataError(RuntimeError):
     """API failure safe to display without headers or response bodies."""
 
 
+@dataclass
+class ReadBudget:
+    """One cooperative deadline and attempt counters per extraction."""
+
+    seconds: float = 300
+    started: float = field(default_factory=lambda: monotonic(), init=False)
+    attempts: int = field(default=0, init=False)
+    retries: int = field(default=0, init=False)
+    wait_seconds: float = field(default=0, init=False)
+
+    def remaining(self) -> float:
+        left = self.seconds - (monotonic() - self.started)
+        if not isfinite(left) or left <= 0:
+            raise SocrataError("Extraction deadline exceeded")
+        return left
+
+
+def _window(start: date, end: date) -> str:
+    if type(start) is not date or type(end) is not date or end - start != timedelta(days=1):
+        raise ValueError("Expected one calendar day")
+    return f"created_date >= '{start}T00:00:00' AND created_date < '{end}T00:00:00'"
+
+
 def _retry_after(value: str | None) -> float:
     if not value:
         return 0
@@ -33,7 +58,7 @@ def _retry_after(value: str | None) -> float:
 
 
 class SocrataResource(dg.ConfigurableResource):
-    """Read metadata and small projections from datasets on NYC's portal."""
+    """Read metadata, small samples and bounded daily pages from datasets on NYC's portal."""
 
     base_url: str = NYC_ORIGIN
     connect_timeout_seconds: float = 10.0
@@ -71,7 +96,10 @@ class SocrataResource(dg.ConfigurableResource):
             self._client.close()
             self._client = None
 
-    def _get(self, dataset_id: str, *, params: dict[str, str] | None = None) -> Any:
+    def _get(
+        self, dataset_id: str, *, params: dict[str, str] | None = None,
+        budget: ReadBudget | None = None, operation: str = "metadata", page: int = 0,
+    ) -> Any:
         if not re.fullmatch("[a-z0-9]{4}-[a-z0-9]{4}", dataset_id):
             raise ValueError("Invalid Socrata dataset ID")
         if self._client is None:
@@ -79,8 +107,21 @@ class SocrataResource(dg.ConfigurableResource):
         path = "api/views" if params is None else "resource"
         for attempt in range(1, self.max_attempts + 1):
             retry_after = 0.0
+            timeout = self._client.timeout
+            if budget is not None:
+                left = budget.remaining()
+                timeout = httpx.Timeout(
+                    min(left, self.read_timeout_seconds),
+                    connect=min(left, self.connect_timeout_seconds),
+                )
+                budget.attempts += 1
+                budget.retries += int(attempt > 1)
             try:
-                response = self._client.get(f"/{path}/{dataset_id}.json", params=params)
+                response = self._client.get(
+                    f"/{path}/{dataset_id}.json", params=params, timeout=timeout
+                )
+                if budget is not None:
+                    budget.remaining()
             except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
                 reason = type(exc).__name__
             except httpx.HTTPError:
@@ -101,12 +142,66 @@ class SocrataResource(dg.ConfigurableResource):
             if retry_after > MAX_WAIT:
                 raise SocrataError(f"Socrata {reason}: Retry-After exceeds wait budget")
             delay = self.backoff_base_seconds * 2 ** (attempt - 1)
-            sleep(max(retry_after, min(MAX_WAIT, delay + random.uniform(0, 1))))
+            wait = max(retry_after, min(MAX_WAIT, delay + random.uniform(0, 1)))
+            if budget is not None:
+                if wait >= budget.remaining():
+                    raise SocrataError("Retry exceeds extraction deadline")
+                budget.wait_seconds += wait
+            logging.getLogger(__name__).warning(
+                "Socrata retry operation=%s page=%d attempt=%d reason=%s delay_seconds=%.3f",
+                operation, page, attempt, reason, wait,
+            )
+            sleep(wait)
 
-    def get_dataset_metadata(self, dataset_id: str) -> dict[str, Any]:
-        data = self._get(dataset_id)
+    def get_dataset_metadata(
+        self, dataset_id: str, *, budget: ReadBudget | None = None
+    ) -> dict[str, Any]:
+        data = self._get(dataset_id, budget=budget)
         if not isinstance(data, dict) or not isinstance(data.get("columns"), list):
             raise SocrataError("Expected a metadata object with a columns list")
+        return data
+
+    def get_window_count(
+        self, dataset_id: str, start: date, end: date, *, budget: ReadBudget
+    ) -> int:
+        result = self._get(dataset_id, operation="count", budget=budget, params={
+            "$select": "count(*) as n", "$where": _window(start, end),
+        })
+        if (not isinstance(result, list) or len(result) != 1
+                or not isinstance(result[0], dict)
+                or not re.fullmatch(r"[0-9]{1,18}", str(result[0].get("n")))):
+            raise SocrataError("Invalid window count")
+        return int(result[0]["n"])
+
+    def get_page(
+        self, dataset_id: str, start: date, end: date, fields: tuple[str, ...],
+        *, cursor: tuple[datetime, str] | None, limit: int, page: int, budget: ReadBudget,
+    ) -> list[dict[str, Any]]:
+        where = _window(start, end)
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("Expected page size from 1 to 1000")
+        if not isinstance(fields, tuple) or not fields or any(
+            not re.fullmatch(":?[a-zA-Z_][a-zA-Z_0-9]*", name) for name in fields
+        ):
+            raise ValueError("Expected explicit Socrata field names")
+        if cursor is not None:
+            created, key = cursor
+            if created.tzinfo is not None or created.date() != start or not key.strip():
+                raise ValueError("Invalid page cursor")
+            stamp = created.isoformat()
+            escaped = key.replace("'", "''")
+            where += (
+                f" AND (created_date > '{stamp}' OR "
+                f"(created_date = '{stamp}' AND unique_key > '{escaped}'))"
+            )
+        data = self._get(dataset_id, operation="page", page=page, budget=budget, params={
+            "$select": ",".join(fields), "$where": where,
+            "$order": "created_date ASC, unique_key ASC", "$limit": str(limit),
+        })
+        if not isinstance(data, list) or len(data) > limit or any(
+            not isinstance(row, dict) for row in data
+        ):
+            raise SocrataError("Invalid page response")
         return data
 
     def get_sample(
@@ -119,7 +214,9 @@ class SocrataResource(dg.ConfigurableResource):
             not re.fullmatch(":?[a-zA-Z_][a-zA-Z_0-9]*", field) for field in fields
         ):
             raise ValueError("Expected explicit Socrata field names")
-        data = self._get(dataset_id, params={"$select": ",".join(fields), "$limit": str(limit)})
+        data = self._get(dataset_id, operation="sample", params={
+            "$select": ",".join(fields), "$limit": str(limit),
+        })
         if not isinstance(data, list) or len(data) > limit or any(
             not isinstance(row, dict) for row in data
         ):
