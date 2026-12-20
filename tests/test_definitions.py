@@ -22,11 +22,16 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     dg.Definitions.validate_loadable(project)
 
     key = dg.AssetKey("nyc311_source_profile")
-    assert {spec.key for spec in project.resolve_all_asset_specs()} == {key}
+    bronze_key = dg.AssetKey("nyc311_bronze_requests")
+    assert {spec.key for spec in project.resolve_all_asset_specs()} == {key, bronze_key}
+    bronze = project.resolve_assets_def(bronze_key)
+    assert bronze.is_executable and bronze.group_names_by_key[bronze_key] == "bronze"
+    assert bronze.asset_deps[bronze_key] == {key}
+    assert {"socrata", "bronze_parquet"} <= bronze.required_resource_keys
     profile = project.resolve_assets_def(key)
     assert profile.is_executable
     assert profile.group_names_by_key[key] == "source_monitoring"
     assert "socrata" in profile.required_resource_keys
-    assert set(project.resources) == {"socrata"}
+    assert set(project.resources) == {"socrata", "bronze_parquet"}
     assert isinstance(project.resources["socrata"], SocrataResource)
     assert project.resources["socrata"]._client is None

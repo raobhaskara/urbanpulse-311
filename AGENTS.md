@@ -10,6 +10,7 @@ public data.
 - uv for dependency management
 - Dagster OSS
 - HTTPX for bounded Socrata reads
+- PyArrow for the in-memory Bronze contract
 - pytest for offline resource, contract and asset tests
 
 Planned technologies
@@ -48,15 +49,25 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
-Phase 2A.5 - Source profiling documentation and final review.
+Phase 2B.6 - Final Bronze review and offline validation.
+The December 11, 2026 live trial and rerun are complete. Keep further trials subject to approval.
+Select both assets together for Bronze. Require the profile materialization
+in the same run. Hold the daily reservation through IO manager teardown.
+Use temporary storage for tests. Preserve atomic replacement and daily locking.
+Require an explicit source date on read. Use mocked HTTP and temporary files until live approval.
+Preserve original timestamp strings and text identifiers. Use half-open
+source date windows. Keep the 44-field baseline distinct from the projection.
+Retain retry and drift diagnostics and share one deadline per extraction.
+Keep both bounds on every count and page. Never publish partial results.
+Keep future runtime files outside Git and OneDrive.
 Keep API reads bounded. Never issue full-table counts during profiling.
 Use synthetic fixtures and mock the HTTP transport in tests.
 The resource owns HTTP retries. Avoid multiplying attempts in Dagster.
 Keep definition loading offline. The Socrata profile component registers
-one asset and resource through defs/nyc311_source/defs.yaml.
+two assets and two resources through defs/nyc311_source/defs.yaml.
 Update the registry smoke test when adding definitions intentionally.
 Treat publication freshness as a point-in-time measurement, separate
-from request completeness. The approved one-row probe is complete. Ingestion remains out of scope.
+from request completeness. The approved one-row probe is complete. Further live extraction and publication require approval.
 Do not implement later phases without approval.
 
 ## GitHub Flow
@@ -94,7 +105,7 @@ imperative subject. Choose `feat`, `fix`, `docs`, `test`, `refactor`,
 
 ## Project Status Maintenance
 After each significant implementation milestone, update
-PROJECT_STATUS.md in the repository root in the same task.
+PROJECT_STATUS.md and the current phase in AGENTS.md in the same task.
 Keep its 13 sections current for the external architecture mentor.
 Verify the implementation, Git branch and HEAD, and record the date,
 validation commands, outcomes, limitations and next steps.
