@@ -1,0 +1,2 @@
+# Local Dagster instance. Use default SQLite storage under DAGSTER_HOME.
+{}
