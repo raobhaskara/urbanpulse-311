@@ -237,6 +237,7 @@ credentials/
 .netrc
 *.pem
 *.key
+*.p8
 *.p12
 *.pfx
 id_rsa
