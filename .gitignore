@@ -59,8 +59,6 @@ cover/
 # Django stuff:
 *.log
 local_settings.py
-db.sqlite3
-db.sqlite3-journal
 
 # Flask stuff:
 instance/
@@ -219,5 +217,70 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Streamlit
-.streamlit/secrets.toml
+# Local Dagster instances and CLI telemetry
+/.tmp_dagster_home_*/
+/.dagster_home/
+/dagster_home/
+/.dg/telemetry.yaml
+
+# Local environment overrides and credentials
+.env.*
+!.env.example
+.venv-*/
+.venv.*/
+.direnv/
+.secrets/
+secrets/
+credentials/
+.aws/
+.ssh/
+.netrc
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.json
+credentials-*.json
+client_secret*.json
+service-account*.json
+*service_account*.json
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+
+# Local runtime, SQLite databases and transaction files
+/urbanpulse_runtime/
+/runtime/
+/.dagster/
+/dagster.yaml
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# DuckDB databases, write-ahead logs and spill directories
+*.duckdb
+*.duckdb.*
+*.ddb
+*.ddb.*
+
+# Local datasets and warehouse outputs (keep test fixtures under tests/)
+/data/
+/datasets/
+/raw_data/
+/warehouse/
+/*.csv
+/*.csv.gz
+/*.parquet
+/*.jsonl
+/*.jsonl.gz
+
+# Log directories and rotated logs
+logs/
+*.log.*
