@@ -1,0 +1,53 @@
+{
+  "id": "erm2-nwe9",
+  "name": "Synthetic NYC 311 fixture",
+  "rowIdentifierColumnId": 101,
+  "rowsUpdatedAt": 1767225600,
+  "columns": [
+    {
+      "id": 101,
+      "fieldName": "unique_key",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 102,
+      "fieldName": "created_date",
+      "dataTypeName": "calendar_date"
+    },
+    {
+      "id": 103,
+      "fieldName": "closed_date",
+      "dataTypeName": "calendar_date"
+    },
+    {
+      "id": 104,
+      "fieldName": "agency",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 105,
+      "fieldName": "complaint_type",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 106,
+      "fieldName": "descriptor",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 107,
+      "fieldName": "borough",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 108,
+      "fieldName": "status",
+      "dataTypeName": "text"
+    },
+    {
+      "id": 109,
+      "fieldName": "resolution_action_updated_date",
+      "dataTypeName": "calendar_date"
+    }
+  ]
+}

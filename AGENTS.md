@@ -9,13 +9,14 @@ public data.
 - Python 3.12
 - uv for dependency management
 - Dagster OSS
+- HTTPX for bounded Socrata reads
+- pytest for offline resource, contract and asset tests
 
 Planned technologies
 
 - DuckDB and Parquet
 - PostgreSQL in later phases
 - dbt Core
-- pytest
 - GitHub Actions
 
 ## Development Approach
@@ -47,9 +48,15 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
-Phase 1 - NYC 311 source exploration and contract review.
-Keep exploration read-only and bounded. Document observations and
-proposals in docs/source-analysis.md. Ingestion requires approval.
+Phase 2A.5 - Source profiling documentation and final review.
+Keep API reads bounded. Never issue full-table counts during profiling.
+Use synthetic fixtures and mock the HTTP transport in tests.
+The resource owns HTTP retries. Avoid multiplying attempts in Dagster.
+Keep definition loading offline. The Socrata profile component registers
+one asset and resource through defs/nyc311_source/defs.yaml.
+Update the registry smoke test when adding definitions intentionally.
+Treat publication freshness as a point-in-time measurement, separate
+from request completeness. The approved one-row probe is complete. Ingestion remains out of scope.
 Do not implement later phases without approval.
 
 ## GitHub Flow
