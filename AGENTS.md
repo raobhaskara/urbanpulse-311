@@ -47,7 +47,9 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
-Phase 0 - Project foundation.
+Phase 1 - NYC 311 source exploration and contract review.
+Keep exploration read-only and bounded. Document observations and
+proposals in docs/source-analysis.md. Ingestion requires approval.
 Do not implement later phases without approval.
 
 ## GitHub Flow

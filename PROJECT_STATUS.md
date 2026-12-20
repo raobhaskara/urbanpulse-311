@@ -1,6 +1,6 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 0 — Project foundation.** The local Dagster project loads and has passed a SQLite restart test. No NYC 311 pipeline exists yet. The foundation is committed and pushed on `feature/project-foundation`. The project owner reports that the external architecture mentor accepted the design subject to minor improvements.
+**Phase 1 — NYC 311 source exploration.** Foundation merged via [PR #1](https://github.com/raobhaskara/urbanpulse-311/pull/1). The [source analysis and proposed contract](docs/source-analysis.md) are ready for review. No ingestion code or business assets exist.
 
 ## 1. Project objective
 
@@ -24,7 +24,8 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 - **Project scaffold.** The installable package, Python pin, build settings and lockfile are present. The configuration and definitions checks passed.
 - **Local development server.** Earlier startup checks confirmed that the UI API returned a loaded `urbanpulse-311` code location.
 - **Persistent local instance.** The earlier restart test recovered the same successful run and event count. See section 8 for evidence and scope.
-- **GitHub publication.** The 12-file foundation commit was pushed and verified against GitHub. See section 12.
+- **Foundation merge.** PR #1 merged into main at d059714.
+- **Source profiling.** Public API reads covered the schema, key, daily volumes, pagination and modification timestamps. See section 8.
 
 ## 4. Current implementation status
 
@@ -45,6 +46,7 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
+├── docs/source-analysis.md
 ├── pyproject.toml
 ├── scripts/start-dagster.ps1
 ├── src/urbanpulse_311/
@@ -80,6 +82,10 @@ The historical `urbanpulse_persistence_check` job ran outside the project. It ex
 
 ## 8. Testing and validation results
 
+**Source checks (2026-12-19 Pacific).** 23,545,271 rows and equally many distinct text keys. December 11–17 yielded 76,388 requests. Offset and cursor page two matched. All rows had Socrata update timestamps, but 111,361 shared one value. Historical requests showed recent changes. The [query log](docs/source-analysis.md) describes the limits of this evidence.
+
+**Closure follow-up (2026-12-19 Pacific).** The update cursor matched offset pagination inside a 111,361-row timestamp group. In the September 11–17 creation cohort, 81 closed requests showed an agency action more than 30 days after closure. Existing keys were rechecked within one publication only. The cause of individual updates and reopening behavior remain unverified.
+
 **Rechecked on 2026-12-19** using the installed environment without synchronizing dependencies.
 
 | Command | Result |
@@ -106,21 +112,19 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 10. Pending tasks
 
-- Review the follow-up documentation and credential exclusions before requesting approval to publish them.
+- Compare successive publications for field changes, timestamps and deletions. Confirm timezone and review the proposed source contract.
 - Add repeatable tests for startup and persistence. Investigate Windows compute log capture and clean shutdown.
 - Agree on the initial NYC 311 data contract, ingestion boundaries and acceptance criteria before pipeline implementation.
 
 ## 11. Recommended next steps
 
-1. Verify setup from a fresh clone using the locked dependencies.
+1. Review closure exceptions and compare stable keys across separate daily publications.
 2. Ask the architecture mentor to review the source identifier, stable record key, update semantics, pagination and replay strategy.
 3. Obtain approval for a small first ingestion milestone with a fixture-based test and clear retry behavior. Later phases remain proposals.
 
 ## 12. Git branch and latest commit
 
-- Branch `feature/project-foundation` tracks `origin/feature/project-foundation`. Both local references point to [e4ccfa8](https://github.com/raobhaskara/urbanpulse-311/commit/e4ccfa858708c77792e444adc25869f5bda63ea1), pushed on 2026-12-19.
-- HEAD subject is `chore: initialize UrbanPulse 311 Dagster project foundation`. Local `main` and cached `origin/main` remain at `9a50355`. No merge was performed.
-- The follow-up changes to README.md, AGENTS.md, PROJECT_STATUS.md and .gitignore are local and unstaged.
+- Current branch `feature/nyc311-source-exploration` starts at `d05971470b38f9311e0e04448a685a6b024da5c2`, the foundation merge shared by local `main` and cached `origin/main`. Exploration documentation is local and unstaged.
 
 ## 13. Last updated date
 
