@@ -2,14 +2,15 @@
 
 UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by building a reproducible pipeline from public records to municipal service metrics.
 
-**Phase 2A · NYC 311 source profiling.** Materializing the profile reads NYC metadata and three fields from one request in memory. Dagster keeps the health summary and execution history. No service request dataset is stored.
+**Phase 2B.6 · NYC 311 daily Bronze ingestion.** The profile alone reads metadata and three fields from one request. Selecting both assets runs the profile and then writes a day of requests to local Parquet. The [Bronze workflow](docs/bronze-ingestion.md) successfully published and replaced the December 11, 2026 file with 11,212 requests in a controlled live trial.
 
 | Status | Technology and scope |
 | --- | --- |
 | Implemented | Python 3.12, uv, Dagster OSS, PowerShell launcher and SQLite orchestration metadata |
 | Implemented | HTTPX resource with offline pytest coverage |
 | Implemented | Dagster component registration and offline definition-loading test |
-| Planned | NYC Open Data ingestion, Parquet and DuckDB analytics, dbt Core transformations, PostgreSQL and GitHub Actions |
+| Implemented | Bounded daily extraction and PyArrow Parquet IO manager with offline integration tests |
+| Planned | DuckDB analytics, dbt Core transformations, PostgreSQL and GitHub Actions |
 
 ## Set up on Windows
 
@@ -26,7 +27,7 @@ uv --version
 git --version
 ```
 
-Clone the default branch for the latest merged version. To review Phase 2A before it merges, use `git switch feature/nyc311-source-profile` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
+Clone the default branch for the latest merged version. To review Phase 2B before it merges, use `git switch feature/nyc311-bronze-ingestion` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
 
 ```powershell
 git clone https://github.com/raobhaskara/urbanpulse-311.git
@@ -52,7 +53,7 @@ uv run dg check defs
 uv run dg list defs --json
 ```
 
-These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list one executable asset (`nyc311_source_profile` in `source_monitoring`) and one resource (`socrata`). The other four lists are empty.
+These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list two executable assets (`nyc311_source_profile` in `source_monitoring` and `nyc311_bronze_requests` in `bronze`) and two resources (`socrata` and `bronze_parquet`). The other four lists are empty.
 
 ## Test the Socrata resource
 
@@ -64,7 +65,7 @@ Transient failures have a four-attempt ceiling per request, including the first 
 
 ## How the profile works
 
-The [project entry point](src/urbanpulse_311/definitions.py) scans `defs/` and finds [the YAML instance](src/urbanpulse_311/defs/nyc311_source/defs.yaml). Its type points to [SocrataProfileComponent](src/urbanpulse_311/components/socrata_profile_component.py). The component supplies the existing asset and a resource keyed by `socrata`, matching the asset parameter.
+The [project entry point](src/urbanpulse_311/definitions.py) scans `defs/` and finds [the YAML instance](src/urbanpulse_311/defs/nyc311_source/defs.yaml). Its type points to [SocrataProfileComponent](src/urbanpulse_311/components/socrata_profile_component.py). The component supplies both assets, the shared `socrata` resource and the `bronze_parquet` IO manager.
 
 Discovery makes the asset available in the catalog without executing it. After starting or reloading the code location, look under `source_monitoring`. The first live run succeeded on December 20, 2026. View the latest materialization to inspect its metadata without querying NYC again. During execution the profile follows these steps.
 
