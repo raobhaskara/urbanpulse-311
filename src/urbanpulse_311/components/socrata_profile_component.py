@@ -1,16 +1,18 @@
-"""Register the NYC 311 profile without contacting Socrata during discovery."""
+"""Register NYC 311 assets without contacting Socrata during discovery."""
 
 import dagster as dg
 
+from urbanpulse_311.assets.bronze_requests import nyc311_bronze_requests
 from urbanpulse_311.assets.source_profile import nyc311_source_profile
+from urbanpulse_311.io_managers.parquet import BronzeParquetIOManager
 from urbanpulse_311.resources.socrata import SocrataResource
 
 
 class SocrataProfileComponent(dg.Component, dg.Model, dg.Resolvable):
-    """Bind the NYC 311 profiling asset to its execution-scoped API resource."""
+    """Share the API resource and bind Bronze storage."""
 
     def build_defs(self, context: dg.ComponentLoadContext) -> dg.Definitions:
         return dg.Definitions(
-            assets=[nyc311_source_profile],
-            resources={"socrata": SocrataResource()},
+            assets=[nyc311_source_profile, nyc311_bronze_requests],
+            resources={"socrata": SocrataResource(), "bronze_parquet": BronzeParquetIOManager()},
         )

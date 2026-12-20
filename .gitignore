@@ -277,7 +277,9 @@ secrets.toml
 /warehouse/
 /*.csv
 /*.csv.gz
-/*.parquet
+*.parquet
+!/tests/fixtures/**/*.parquet
+nyc311_????-??-??.lock
 /*.jsonl
 /*.jsonl.gz
 
