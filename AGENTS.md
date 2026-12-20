@@ -9,6 +9,9 @@ public data.
 - Python 3.12
 - uv for dependency management
 - Dagster OSS
+
+Planned technologies
+
 - DuckDB and Parquet
 - PostgreSQL in later phases
 - dbt Core
@@ -46,6 +49,40 @@ observability and deployment.
 ## Current Phase
 Phase 0 - Project foundation.
 Do not implement later phases without approval.
+
+## GitHub Flow
+
+- Keep `main` stable. Start a short-lived branch from an up-to-date
+  `main` for each logical change. Address review feedback on that branch.
+- Use lowercase, hyphenated names with a prefix such as `feature/`,
+  `fix/`, `docs/`, `refactor/`, `test/` or `chore/`.
+- Route changes to `main` through a reviewed pull request. Do not commit
+  or push directly to `main`.
+
+## Conventional Commits
+
+Use `type(scope): description` with an optional scope and a concise,
+imperative subject. Choose `feat`, `fix`, `docs`, `test`, `refactor`,
+`chore`, `ci` or `perf` according to the change. For example,
+`docs: explain local Dagster startup`.
+
+## Pull requests and approvals
+
+- Review the full branch diff against the target branch. Check for
+  credentials, generated files, runtime data and breaking changes.
+  Run applicable validation and tests. Report failures and skipped checks.
+- Include the summary, motivation, changes, architecture decisions,
+  validation results, risks, limitations, documentation updates and
+  follow-up tasks in the pull request. Mark inapplicable items explicitly.
+- Resolve review feedback and check required reviews and checks before merging.
+- Codex must obtain explicit user approval for each action involving
+  staging, committing, pushing, opening a pull request, merging or
+  deleting a branch. Approval covers only the actions named. A commit
+  approval does not authorize a push. A push or favorable review does
+  not authorize a merge.
+- Require separate explicit approval for force pushes or rewriting
+  shared history.
+
 ## Project Status Maintenance
 After each significant implementation milestone, update
 PROJECT_STATUS.md in the repository root in the same task.

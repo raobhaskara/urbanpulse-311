@@ -1,6 +1,6 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 0 — Project foundation.** The local Dagster project loads and has passed a SQLite restart test. No NYC 311 pipeline exists yet. The 12-file foundation commit is awaiting approval.
+**Phase 0 — Project foundation.** The local Dagster project loads and has passed a SQLite restart test. No NYC 311 pipeline exists yet. The foundation is committed and pushed on `feature/project-foundation`. The project owner reports that the external architecture mentor accepted the design subject to minor improvements.
 
 ## 1. Project objective
 
@@ -24,6 +24,7 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 - **Project scaffold.** The installable package, Python pin, build settings and lockfile are present. The configuration and definitions checks passed.
 - **Local development server.** Earlier startup checks confirmed that the UI API returned a loaded `urbanpulse-311` code location.
 - **Persistent local instance.** The earlier restart test recovered the same successful run and event count. See section 8 for evidence and scope.
+- **GitHub publication.** The 12-file foundation commit was pushed and verified against GitHub. See section 12.
 
 ## 4. Current implementation status
 
@@ -87,37 +88,39 @@ The historical `urbanpulse_persistence_check` job ran outside the project. It ex
 | `uv run --no-sync dg check defs` | Component YAML validation and definition loading passed |
 | `uv run --no-sync dg list defs --json` | Returned six empty lists, reflected in section 7 |
 
+**Follow-up checks (2026-12-19).** The offline lockfile check, Dagster configuration and definition checks passed again. All six definition lists were empty. `git check-ignore -v example.p8` matched the new rule and `git ls-files -ci --exclude-standard` returned no tracked exclusions.
+
 **Foundation review (2026-12-19).** Reviewed the 12 candidate files. The offline lockfile check passed for 105 packages. Corrected the branch in section 12 and removed trailing blank lines from `pyproject.toml`.
 
 **Git hygiene review (2026-12-19).** All 25 exclusion and 11 tracking eligibility probes passed. Git reported no ignored files in the index. The dry run listed 12 intended changes. A limited pattern check found no common credential signatures in the 14 tracked or eligible files.
 
 **Earlier local restart test on 2026-12-19.** Run `f44267b3-0ede-448d-a357-67b7e0a14331` retained status `SUCCESS` and 10 events across restart. The code location reloaded. SQLite `PRAGMA quick_check` returned `ok` for the run, event index, run-specific event and schedule databases.
 
-The restart test was manual. This review did not repeat it or establish current server uptime. No automated test cases exist. Schedule and sensor state transitions remain untested.
+The restart test was manual. This review did not repeat it or establish current server uptime. No automated test cases exist. The proposed first pytest smoke test would run `dg check defs` from the project root, enforce a timeout and report CLI output on failure. Schedule and sensor state transitions remain untested.
 
 ## 9. Known issues and technical debt
 
 - The first SQLite startup encountered conflicting migration revisions during concurrent initialization. The launcher now initializes storage before services start. The earlier failed instance and empty temporary instance were retained outside the repository.
-- Windows reported disabled stdout/stderr compute log capture. Structured events persisted. Earlier shell shutdown also left child processes listening on port 3000 until explicitly stopped.
+- Windows reported disabled stdout/stderr compute log capture. Structured events persisted. Earlier shell shutdown also left child processes listening on port 3000 until explicitly stopped. See [Windows troubleshooting](README.md#windows-troubleshooting) for diagnostics. The suggested `PYTHONLEGACYWINDOWSSTDIO` workaround remains unverified.
 - Direct `uv run dg dev` without a configured home can create temporary storage. Later template edits require explicit reconciliation with the active instance file.
 
 ## 10. Pending tasks
 
-- Obtain approval to stage and commit the reviewed foundation and documentation.
+- Review the follow-up documentation and credential exclusions before requesting approval to publish them.
 - Add repeatable tests for startup and persistence. Investigate Windows compute log capture and clean shutdown.
 - Agree on the initial NYC 311 data contract, ingestion boundaries and acceptance criteria before pipeline implementation.
 
 ## 11. Recommended next steps
 
-1. After the foundation commit, verify setup from a fresh clone using the locked dependencies.
+1. Verify setup from a fresh clone using the locked dependencies.
 2. Ask the architecture mentor to review the source identifier, stable record key, update semantics, pagination and replay strategy.
 3. Obtain approval for a small first ingestion milestone with a fixture-based test and clear retry behavior. Later phases remain proposals.
 
 ## 12. Git branch and latest commit
 
-- Branch `feature/project-foundation` points to the same commit as local `main` and the cached `origin/main`. No remote fetch was performed.
-- HEAD `9a50355f06d46e36d00df81069f08f5402a1875b` — Initial commit, 2026-12-19.
-- HEAD contains only `.gitignore`, `LICENSE` and `README.md`. The working tree has an unstaged `.gitignore` change. The Python pin, package, tests, configuration, launcher, lockfile, project metadata and both coordination documents are untracked. No staged changes.
+- Branch `feature/project-foundation` tracks `origin/feature/project-foundation`. Both local references point to [e4ccfa8](https://github.com/raobhaskara/urbanpulse-311/commit/e4ccfa858708c77792e444adc25869f5bda63ea1), pushed on 2026-12-19.
+- HEAD subject is `chore: initialize UrbanPulse 311 Dagster project foundation`. Local `main` and cached `origin/main` remain at `9a50355`. No merge was performed.
+- The follow-up changes to README.md, AGENTS.md, PROJECT_STATUS.md and .gitignore are local and unstaged.
 
 ## 13. Last updated date
 
