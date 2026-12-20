@@ -1,0 +1,9 @@
+[
+  [
+    {"unique_key":"0007","created_date":"2026-12-11T00:00:00.000",":updated_at":"2026-12-12T01:00:00.123456Z","incident_zip":"00123","status":null,"incident_address":"excluded"},
+    {"unique_key":"0008","created_date":"2026-12-11T00:00:00.000",":updated_at":"2026-12-12T01:00:00+00:00","closed_date":"2026-12-10T23:59:59"}
+  ],
+  [
+    {"unique_key":"0010","created_date":"2026-12-11T23:59:59.999",":updated_at":"2026-12-12T01:00:00Z","closed_date":"invalid"}
+  ]
+]

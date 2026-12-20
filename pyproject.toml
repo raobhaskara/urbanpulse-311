@@ -5,6 +5,7 @@ version = "0.1.0"
 dependencies = [
     "dagster==1.13.35",
     "httpx>=0.29.0",
+    "pyarrow>=26.0.1",
 ]
 
 [dependency-groups]
