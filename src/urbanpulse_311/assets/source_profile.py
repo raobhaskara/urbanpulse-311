@@ -13,7 +13,7 @@ from urbanpulse_311.contracts.nyc311 import (
     validate_metadata,
     validate_sample,
 )
-from urbanpulse_311.resources.socrata import SocrataError, SocrataResource
+from urbanpulse_311.resources.socrata import NYC_API_POOL, SocrataError, SocrataResource
 
 
 class ProfileConfig(dg.Config):
@@ -27,7 +27,9 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-@dg.asset(group_name="source_monitoring", retry_policy=dg.RetryPolicy(max_retries=0))
+@dg.asset(
+    group_name="source_monitoring", pool=NYC_API_POOL, retry_policy=dg.RetryPolicy(max_retries=0),
+)
 def nyc311_source_profile(
     context: dg.AssetExecutionContext, config: ProfileConfig, socrata: SocrataResource
 ) -> dg.MaterializeResult:

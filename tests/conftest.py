@@ -1,4 +1,5 @@
 import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,18 @@ def metadata_payload() -> dict[str, Any]:
 @pytest.fixture
 def sample_payload() -> list[dict[str, Any]]:
     return json.loads((FIXTURES / "socrata_sample.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def published(metadata_payload: dict) -> dict:
+    baseline = Path(__file__).parents[1] / "src/urbanpulse_311/contracts/nyc311_schema.json"
+    fields = json.loads(baseline.read_text())["fields"]
+    metadata_payload["columns"] = [
+        {"fieldName": name, "dataTypeName": kind, "id": 101 if name == "unique_key" else i}
+        for i, (name, kind) in enumerate(fields.items(), 102)
+    ]
+    metadata_payload["rowsUpdatedAt"] = int(time.time())
+    return metadata_payload
 
 
 @pytest.fixture

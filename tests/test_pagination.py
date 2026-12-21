@@ -116,6 +116,17 @@ def test_source_changed(api: Mock, metadata: dict, change: str) -> None:
     assert api.call_args_list[2].args[0].url.params["$limit"] == "1000"
 
 
+@pytest.mark.parametrize("change", ["count", "publication"])
+def test_approved_empty_requires_stability(api: Mock, metadata: dict, change: str) -> None:
+    final = dict(metadata)
+    if change == "publication":
+        final["rowsUpdatedAt"] += 1
+    api.side_effect = [ok(metadata), count(0), count(int(change == "count")), ok(final)]
+    with SocrataResource().process_config_and_initialize_cm() as resource:
+        with pytest.raises(ContractError, match="changed"):
+            nyc311.extract_day(resource, DAY, empty_approved_for=DAY.start)
+
+
 def test_memory_limit(api: Mock, metadata: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(nyc311, "MAX_BYTES", 1)
     api.side_effect = [ok(metadata), count(2), ok(FIRST)]

@@ -1,7 +1,7 @@
 """Materialize one validated day of NYC 311 requests."""
 
 from dataclasses import asdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import dagster as dg
 
@@ -9,17 +9,21 @@ from ..contracts.bronze import VERSION, Lineage
 from ..contracts.nyc311 import DATASET_ID, ContractError
 from ..extraction.nyc311 import Extraction, extract_day
 from ..io_managers.parquet import BronzeParquetIOManager
-from ..resources.socrata import SocrataError, SocrataResource
+from ..partitions import nyc311_daily_partitions
+from ..resources.socrata import NYC_API_POOL, SocrataError, SocrataResource
 from .source_profile import nyc311_source_profile
 
 
 class BronzeConfig(dg.Config):
-    source_date: str = "2026-12-11"
     page_size: int = 1000
+    empty_approved_for: str | None = None
 
 
 @dg.asset(
     group_name="bronze",
+    partitions_def=nyc311_daily_partitions,
+    backfill_policy=dg.BackfillPolicy.multi_run(max_partitions_per_run=1),
+    pool=NYC_API_POOL,
     deps=[nyc311_source_profile],
     io_manager_key="bronze_parquet",
     retry_policy=dg.RetryPolicy(max_retries=0),
@@ -27,27 +31,32 @@ class BronzeConfig(dg.Config):
 def nyc311_bronze_requests(
     context: dg.AssetExecutionContext, config: BronzeConfig, socrata: SocrataResource
 ) -> dg.Output[Extraction]:
-    """Publish one creation day after a successful profile in this run."""
+    """Publish the selected NYC creation day using its local calendar boundaries."""
+    if not (context.has_partition_key or context.has_partition_key_range):
+        raise dg.Failure("Select a daily Bronze partition.", allow_retries=False)
+    selection = context.partition_key_range
+    if selection.start != selection.end:
+        raise dg.Failure("Select exactly one daily Bronze partition.", allow_retries=False)
+    key = context.partition_key
+    window = context.partition_time_window
+    start, end = window.start.date(), window.end.date()
+    if start.isoformat() != key or end != start + timedelta(days=1):
+        raise dg.Failure("Partition key and daily window disagree.", allow_retries=False)
+    if not 1 <= config.page_size <= 1000:
+        raise dg.Failure("Use a page size of 1 to 1000.", allow_retries=False)
+    if config.empty_approved_for is not None and config.empty_approved_for != key:
+        raise dg.Failure("Empty-day approval must match the selected partition.", allow_retries=False)
     run_id = context.run.run_id
-    events = context.instance.get_records_for_run(
-        run_id, of_type=dg.DagsterEventType.ASSET_MATERIALIZATION
-    )
-    if not any(record.asset_key == nyc311_source_profile.key for record in events.records):
-        raise dg.Failure("Select nyc311_source_profile with Bronze in the same run.", allow_retries=False)
-    try:
-        start = date.fromisoformat(config.source_date)
-        end = start + timedelta(days=1)
-        if start.isoformat() != config.source_date or not 1 <= config.page_size <= 1000:
-            raise ValueError
-    except (ValueError, OverflowError):
-        raise dg.Failure("Use YYYY-MM-DD and a page size of 1 to 1000.", allow_retries=False) from None
 
     manager: BronzeParquetIOManager = context.resources.bronze_parquet
     manager.reserve_for_run(start, run_id)
     lineage = Lineage(start, end, datetime.now(UTC), run_id)
     context.log.info("Extracting %s from %s inclusive to %s exclusive", DATASET_ID, start, end)
     try:
-        result = extract_day(socrata, lineage, page_size=config.page_size)
+        result = extract_day(
+            socrata, lineage, page_size=config.page_size,
+            empty_approved_for=start if config.empty_approved_for is not None else None,
+        )
     except (ContractError, SocrataError) as exc:
         raise dg.Failure(str(exc), allow_retries=False) from None
 
@@ -55,6 +64,7 @@ def nyc311_bronze_requests(
     fingerprint = drift.pop("fingerprint")
     return dg.Output(result, metadata={
         "dataset_id": DATASET_ID,
+        "partition_key": key,
         "contract_version": VERSION,
         "source_window_start": start.isoformat(),
         "source_window_end_exclusive": end.isoformat(),
