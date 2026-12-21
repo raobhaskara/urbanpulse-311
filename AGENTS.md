@@ -10,12 +10,12 @@ public data.
 - uv for dependency management
 - Dagster OSS
 - HTTPX for bounded Socrata reads
-- PyArrow for the in-memory Bronze contract
+- PyArrow for the Bronze contract and local Parquet storage
 - pytest for offline resource, contract and asset tests
 
 Planned technologies
 
-- DuckDB and Parquet
+- DuckDB
 - PostgreSQL in later phases
 - dbt Core
 - GitHub Actions
@@ -49,12 +49,35 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
-Phase 2B.6 - Final Bronze review and offline validation.
+Phase 3.8 - Offline review complete. Local commits approved. Push requires separate approval.
+See docs/phase-3-review.md. Live backfill worker peaks remain unknown.
+Validate memory sampling on a synthetic worker before a future benchmark.
+Preserve the Phase 3.6 and 3.7 recovery copies. Before future approved
+runs, inventory and preserve existing target files.
+Keep one partition per run. Both NYC assets must use the nyc311_api pool.
+Verify its single operation slot on the same persistent instance before live
+runs. Preserve explicit instance limits and investigate configuration conflicts.
+Both live approvals are consumed. Obtain approval before further live runs.
+Use simulated failures and temporary files for recovery exercises.
+Keep digest v1 compatible with the ordered Phase 2B source projection.
+Verify temporary Parquet contents and observation metadata before replacement.
+Reject zero rows by default. Only use empty_approved_for after explicit
+approval of that exact verified date. Never replace nonempty data with zero
+rows. Preserve read access to validated nonempty legacy files.
+Use nyc311_daily_partitions from partitions.py for completed New York days
+starting 2020-01-01. Keep half-open local midnight windows across DST.
+The timezone is a project assumption. Calendar completion does not establish
+source completeness. Update docs/partitions-backfills.md after each milestone.
+Use exactly one completed partition key per Bronze execution. Derive the
+source window from Dagster. Do not restore the source_date asset setting.
 The December 11, 2026 live trial and rerun are complete. Keep further trials subject to approval.
-Select both assets together for Bronze. Require the profile materialization
-in the same run. Hold the daily reservation through IO manager teardown.
+Keep the unpartitioned profile dependency. Bronze can run independently.
+Retain per-day source validations and the reservation through IO manager teardown.
 Use temporary storage for tests. Preserve atomic replacement and daily locking.
-Require an explicit source date on read. Use mocked HTTP and temporary files until live approval.
+Resolve one completed Bronze day from the IO context's asset partition key.
+Read the mapped upstream day, which may differ from the downstream run day.
+Validate lineage against the output key before publication. Never fall back
+to manual dates. Use mocked HTTP and temporary files until live approval.
 Preserve original timestamp strings and text identifiers. Use half-open
 source date windows. Keep the 44-field baseline distinct from the projection.
 Retain retry and drift diagnostics and share one deadline per extraction.
