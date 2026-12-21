@@ -15,7 +15,7 @@ try {
     $env:PYTHONUTF8 = '1'
     Write-Host "Dagster home: $dagsterHome"
     # Initialize SQLite before the webserver and daemon open it concurrently.
-    uv run python -c "from dagster import DagsterInstance; DagsterInstance.get().dispose()"
+    uv run python scripts/initialize_instance.py
     if ($LASTEXITCODE -ne 0) {
         throw 'Dagster instance initialization failed.'
     }

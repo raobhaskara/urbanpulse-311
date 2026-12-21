@@ -14,12 +14,18 @@ import pyarrow.parquet as pq
 
 from ..contracts.bronze import SCHEMA, VERSION
 from ..contracts.nyc311 import DATASET_ID, ContractError
+from ..contracts.observation import (
+    OBSERVATION_KEY, encode_observation, observation, verify_observation,
+)
 from ..extraction.nyc311 import Extraction
+from ..partitions import nyc311_daily_partitions
 
 
 def _validate(table: pa.Table, day: date) -> None:
-    if not table.num_rows or not table.schema.equals(SCHEMA):
-        raise ContractError("Expected nonempty Bronze table with matching schema")
+    if not table.schema.equals(SCHEMA):
+        raise ContractError("Expected Bronze table with matching schema")
+    if not table.num_rows:
+        return  # Empty files carry their lineage in the required observation metadata.
     for field in SCHEMA:
         if not field.nullable and table[field.name].null_count:
             raise ContractError(f"Null in required field {field.name}")
@@ -39,24 +45,17 @@ def _validate(table: pa.Table, day: date) -> None:
             raise ContractError(f"Inconsistent {name}")
 
 
-def _input_day(context: dg.InputContext) -> date:
-    sources = [context.definition_metadata]
-    if context.upstream_output is not None:
-        sources.append(context.upstream_output.definition_metadata)
-    if isinstance(context.config, dict):
-        sources.append(context.config)
-    dates = []
-    for source in sources:
-        if "source_date" in source:
-            raw = source["source_date"]
-            if isinstance(raw, dg.MetadataValue):
-                raw = raw.value
-            if not isinstance(raw, str) or date.fromisoformat(raw).isoformat() != raw:
-                raise ValueError("Expected source_date in YYYY-MM-DD format")
-            dates.append(date.fromisoformat(raw))
-    if len(set(dates)) != 1:
-        raise ValueError("Provide one unambiguous source_date")
-    return dates[0]
+def _partition_day(context: dg.InputContext | dg.OutputContext) -> date:
+    """Use the asset's mapped partition, which can differ from the run key."""
+    if not context.has_asset_partitions or len(context.asset_partition_keys) != 1:
+        raise ContractError("Expected exactly one Bronze asset partition")
+    key = context.asset_partition_key
+    if not nyc311_daily_partitions.has_partition_key(key):
+        raise ContractError("Expected a completed NYC 311 daily partition")
+    day = date.fromisoformat(key)
+    if day.isoformat() != key:
+        raise ContractError("Expected a YYYY-MM-DD partition key")
+    return day
 
 
 class BronzeParquetIOManager(dg.ConfigurableIOManager):
@@ -123,15 +122,21 @@ class BronzeParquetIOManager(dg.ConfigurableIOManager):
 
     def handle_output(self, context: dg.OutputContext, obj: Extraction) -> None:
         lineage = obj.lineage
-        day = lineage.start
+        day = _partition_day(context)
+        if lineage.start != day or lineage.end != day + timedelta(days=1):
+            raise ContractError("Source window does not match output partition")
+        if lineage.run_id != context.run_id:
+            raise ContractError("Output run mismatch")
         path = self.path_for(day)
-        if lineage.run_id != context.run_id or lineage.end != day + timedelta(days=1):
-            raise ContractError("Output run or source window mismatch")
         if obj.expected_rows != obj.table.num_rows:
             raise ContractError("Incomplete extraction")
         _validate(obj.table, day)
-        if (obj.table["_dagster_run_id"][0].as_py() != lineage.run_id
-                or obj.table["_ingested_at_utc"][0].as_py() != lineage.ingested_at):
+        if not obj.table.num_rows and (obj.empty_approved_for != day or obj.pages != 0):
+            raise ContractError("Empty output requires matching approval and zero pages")
+        if obj.table.num_rows and (
+            obj.table["_dagster_run_id"][0].as_py() != lineage.run_id
+            or obj.table["_ingested_at_utc"][0].as_py() != lineage.ingested_at
+        ):
             raise ContractError("Output lineage mismatch")
 
         reservation = self._active
@@ -139,14 +144,22 @@ class BronzeParquetIOManager(dg.ConfigurableIOManager):
             raise ContractError("Output does not match reserved day")
         held = reservation == (path, context.run_id)
         with nullcontext() if held else self.reserve(day, context.run_id):
+            if not obj.table.num_rows and path.exists() and pq.read_metadata(path).num_rows:
+                raise ContractError("Cannot replace a nonempty Bronze partition with zero rows")
+            values = observation(obj.table, lineage, obj.publication)
+            table = obj.table.replace_schema_metadata({
+                **(obj.table.schema.metadata or {}),
+                OBSERVATION_KEY: encode_observation(values),
+            })
             with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
                 temp = Path(stream.name)
             try:
-                pq.write_table(obj.table, temp, compression="snappy")
+                pq.write_table(table, temp, compression="snappy")
                 with pq.ParquetFile(temp) as reader:
-                    if (reader.metadata.num_rows != obj.expected_rows
-                            or not reader.read().equals(obj.table)):
+                    verified = reader.read()
+                    if reader.metadata.num_rows != obj.expected_rows or not verified.equals(obj.table):
                         raise ContractError("Parquet verification failed")
+                    verify_observation(verified, day, expected=values)
                 size = temp.stat().st_size
                 os.replace(temp, path)
             finally:
@@ -154,14 +167,21 @@ class BronzeParquetIOManager(dg.ConfigurableIOManager):
             context.add_output_metadata({
                 "parquet_path": dg.MetadataValue.path(str(path)),
                 "parquet_rows": obj.expected_rows,
+                "source_publication_marker": values["source_publication_marker"],
+                "payload_sha256": values["payload_sha256"],
+                "digest_version": values["digest_version"],
+                "is_empty": values["is_empty"],
+                "ingested_at_utc": dg.MetadataValue.timestamp(lineage.ingested_at),
+                "dagster_run_id": lineage.run_id,
                 "file_size_bytes": size,
                 "parquet_compression": "snappy",
             })
 
     def load_input(self, context: dg.InputContext) -> pa.Table:
-        day = _input_day(context)
+        day = _partition_day(context)
         path = self.path_for(day)
         with pq.ParquetFile(path) as reader:
             table = reader.read()
         _validate(table, day)
+        verify_observation(table, day)
         return table

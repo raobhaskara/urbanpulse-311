@@ -1,6 +1,6 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 2B.6 — Local Bronze review complete. Staging and commits approved.** The owner reports mentor acceptance of Phase 2A. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The incremental extraction contract remains provisional pending validation across publications.
+**Phase 3.8 — Offline review complete. Live backfill worker peak memory remains unmeasured.** The owner reports mentor acceptance of Phases 2A and 2B. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The incremental extraction contract remains provisional pending validation across publications.
 
 ## 1. Project objective
 
@@ -38,7 +38,7 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 
 - **Bronze contract.** Validated synthetic pages against the versioned Arrow schema. See the [contract guide](docs/bronze-ingestion.md).
 
-- **Bounded daily extraction.** Added composite-cursor reads, preflight and final checks, retry metrics and a cooperative deadline. Validation uses mock HTTP only.
+- **Bounded daily extraction.** Added composite-cursor reads, preflight and final checks, retry metrics and a cooperative deadline. Automated tests use mock HTTP. Section 8 also records live trials.
 
 - **Parquet IO manager.** Synthetic round trips and publication failure tests passed in temporary directories.
 
@@ -48,11 +48,31 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 
 - **Final local review.** Corrected two display labels, expanded runtime exclusions and verified [lineage](docs/bronze-ingestion.md#reading-the-six-lineage-columns) in the existing file.
 
+- **Phase 3.1.** Added and tested the [daily partition calendar](docs/partitions-backfills.md) independently of asset registration.
+
+- **Phase 3.2.** Attached the calendar to Bronze and verified independent daily runs. The unpartitioned profile remains upstream.
+
+- **Phase 3.3.** Verified native output partition validation and mapped upstream reads. Existing daily paths are preserved.
+
+- **Phase 3.4.** Added [observation metadata](docs/partitions-backfills.md#phase-34-observation-metadata), a versioned source digest and a date-specific exception for verified empty days.
+
+- **Phase 3.5.** Configured the [backfill policy and API pool](docs/partitions-backfills.md#phase-35-backfill-policy-and-concurrency). Verified recovery of one failed synthetic day without changing six neighboring files.
+
+- **Phase 3.6.** Verified the [single live partition](docs/partitions-backfills.md#phase-36-single-live-partition) and preserved the previous unpartitioned file outside Git.
+
+- **Phase 3.7.** [Native backfill results](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) cover December 11-17, 2026. Seven daily files reconciled with 76,388 distinct requests.
+
+**Phase 3.8** reviewed [20 acceptance criteria](docs/phase-3-review.md). Nineteen met, one partially measured. External review is pending.
+
 ## 4. Current implementation status
 
-Run `.\scripts\start-dagster.ps1` from the repository root to start local development. The launcher sets `DAGSTER_HOME` for the process, copies the template only if missing, initializes the instance and starts `uv run dg dev`. It restores prior environment settings on exit.
+Run `.\scripts\start-dagster.ps1` from the repository root to start local development. The launcher sets `DAGSTER_HOME` for the process, copies the template only if missing, initializes the instance, verifies the shared API slot and starts `uv run dg dev`. It restores prior environment settings on exit.
 
-The Python entry point uses `@definitions` and `load_from_defs_folder`. The loader discovers `defs/nyc311_source/defs.yaml` and invokes the component's `build_defs()`. `SocrataResource` supports metadata and small samples with optional authentication and bounded retries. The `nyc311_source_profile` asset uses the resource and returns typed metadata in group `source_monitoring`. Both are registered. The local UI API confirmed run success and the materialization. The tests use synthetic responses. The standalone Bronze module checks metadata drift and converts synthetic pages to Arrow batches. The daily extractor uses the same resource and assembles validated batches in memory. The registered Bronze asset requires the profile in the same run. Its IO manager writes and loads daily Snappy Parquet files. One live source day was verified across two runs. Backfills and transformations remain planned.
+The YAML component in `defs/nyc311_source/defs.yaml` registers two assets. The unpartitioned profile checks API availability, schema, key configuration and publication freshness. Bronze can run independently. When both run together, the profile executes first.
+
+Bronze uses one completed New York day per run and rejects the old `source_date` setting. The shared Socrata resource handles HTTP retries and bounded extraction. The IO manager validates lineage, publishes daily Snappy Parquet with observation metadata and reads the mapped upstream partition. Empty results require date-specific approval and cannot replace nonempty data.
+
+The single-day trial and seven-day backfill succeeded on the persistent SQLite instance. Both assets share one `nyc311_api` execution slot. Live backfill worker peak memory remains unknown.
 
 ## 5. Current repository structure
 
@@ -68,15 +88,16 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
-├── docs/{source-analysis.md,bronze-ingestion.md}
+├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md}
 ├── pyproject.toml
-├── scripts/start-dagster.ps1
+├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
 │   ├── __init__.py
 │   ├── definitions.py
+│   ├── partitions.py
 │   ├── assets/{__init__.py,source_profile.py,bronze_requests.py}
 │   ├── components/{__init__.py,socrata_profile_component.py}
-│   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json}
+│   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py}
 │   ├── extraction/{__init__.py,nyc311.py}
 │   ├── io_managers/{__init__.py,parquet.py}
 │   ├── resources/{__init__.py,socrata.py}
@@ -90,7 +111,10 @@ urbanpulse-311/
 │   ├── test_bronze_asset.py
 │   ├── test_bronze_contract.py
 │   ├── test_definitions.py
+│   ├── test_observation.py
 │   ├── test_pagination.py
+│   ├── test_partition_recovery.py
+│   ├── test_partitions.py
 │   ├── test_parquet_io_manager.py
 │   ├── test_socrata_resource.py
 │   └── test_source_profile.py
@@ -103,11 +127,13 @@ urbanpulse-311/
 
 - One Dagster OSS project at the repository root. Hatchling builds the Python package from `src/`. Python is restricted to 3.12.x. uv manages the environment and lockfile.
 - The CLI and webserver belong to the development dependency group. Dagster, HTTPX and PyArrow are direct runtime dependencies. pytest is in the development group.
-- The launcher uses `$HOME\urbanpulse_runtime\dagster_home` outside the OneDrive repository. The empty YAML mapping selects Dagster defaults. SQLite stores run records, event history and automation state. Git excludes local runtime state, common credential files, logs, databases and downloaded datasets. Keep downloads under data/ or datasets/ and small test fixtures under tests/fixtures/.
+- The launcher uses `$HOME\urbanpulse_runtime\dagster_home` outside the OneDrive repository. The empty YAML mapping selects Dagster defaults. SQLite stores run records, event history and automation state. Git excludes local runtime state, common credential files, logs, databases and downloaded datasets. Keep runtime data outside Git and OneDrive. Small synthetic fixtures belong under `tests/fixtures/`.
 
 - `BronzeParquetIOManager` uses a local daily lock, full readback and atomic replacement. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
 **Planned** — DuckDB for analytical data, dbt Core for transformations, PostgreSQL in a later phase, and GitHub Actions for CI. None has a project implementation yet.
+
+- The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
 ## 7. Implemented Dagster assets, jobs, schedules, sensors and resources
 
@@ -123,6 +149,22 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 3.8 (2026-12-20 Pacific).** Offline lock check passed. All 148 tests passed in 119.81 seconds. `dg check toml`, `dg check yaml`, `dg check defs` and `dg list defs --json` succeeded. Dagster warns that `backfill_policy` is beta. Rechecked seven Parquet outputs against local event history and verified two recovery copies without new API calls.
+
+**Phase 3.7 (2026-12-20 Pacific).** Native GraphQL backfill `lfttltau` completed successfully in 154.811 seconds. Seven runs, 80 pages, 108 HTTP attempts and zero retries. Verified partition history, counts, unique keys, windows, digests, file lineage, 2,436,025 total bytes and no residual locks. December 11 and 12 matched the preserved source content. Arrow readback sizes ranged from 3.573 to 4.451 MiB. The live sampler missed worker peaks. Isolated local readback processes peaked at 143.00-144.80 MiB.
+
+**Phase 3.6 (2026-12-20 Pacific).** `dg launch --assets nyc311_bronze_requests --partition 2026-12-11` succeeded in run `864576f6-9e41-4d56-a600-35dbca4ccefa`. Verified the persistent partition index, UI API, 28 event metadata entries, Parquet observation and ordered source values. All 11,212 unique records matched the backup across two publication markers. 12 pages, 16 HTTP attempts, no retries. Extraction took 4.875 seconds, run 12.233 seconds. Sampled worker peak 167.48 MiB. File size 374,039 bytes. No backfill launched.
+
+**Phase 3.5 (2026-12-20).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 148 tests in 112.92 seconds. Offline `dg check defs` and `dg list defs --json` validated two assets and two resources. The launcher passed PowerShell syntax validation. The initializer verified the existing SQLite instance after `dagster instance concurrency set nyc311_api 1`. Two client claims demonstrated contention and release. `dagster instance concurrency get nyc311_api` reported 0 of 1 occupied. In temporary SQLite, the profile waited before making mocked requests. Seven synthetic daily runs for December 11-17, 2024 plus one targeted recovery preserved six neighboring file hashes. No live extraction, daemon backfill or production Parquet writes.
+
+**Phase 3.4 (2026-12-20).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 145 tests in 68.37 seconds. Tests covered source digest reproducibility, changes in source values and lineage, damaged metadata, approved and rejected empty observations, stable counts and preservation of prior nonempty files. Offline `dg check defs` and `dg list defs --json` validated the two assets and two resources. Read-only inspection of the December 11 legacy file reproduced the Phase 2B digest across 11,212 rows. At that time the file lacked observation metadata. Phase 3.6 replaced it after backup. No live API calls or production writes.
+
+**Phase 3.3 (2026-12-20).** `uv run --locked --offline pytest tests/test_parquet_io_manager.py -q --tb=short --show-capture=no` passed 19 cases. The full offline suite passed 128 tests in 63.09 seconds. A test-only December 12 downstream partition read December 11 data without rematerializing Bronze. Wrong-day writes preserved the prior file. Invalid, missing and multiple dates failed. Offline `dg check defs` and `dg list defs --json` confirmed two assets and two resources. No live requests, production writes or backfills.
+
+**Phase 3.2 (2026-12-20).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 119 tests in 60.88 seconds. Offline `dg check defs` and `dg list defs --json` verified loadability and the profile dependency. Mocked integration runs covered leap-day bounds, event partition keys, independent and combined execution, missing and pre-calendar keys, multiple days, obsolete date configuration and failure cleanup. No live runs or backfills.
+
+**Phase 3.1 (2026-12-20).** `uv run --locked --offline pytest tests/test_partitions.py -q --tb=short` passed 11 calendar cases. `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 114 tests in 58.76 seconds. `uv run --offline --no-sync dg check defs` validated component YAML and loaded definitions. Fixed UTC instants verified winter and summer availability, leap day, year rollover and 23/25-hour local days. No live extraction or backfill.
 
 **Phase 2B.6 (2026-12-20).** `uv lock --check --offline` resolved 109 packages. `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 103 tests in 66.84 seconds. Offline `dg check toml`, `dg check yaml`, `dg check defs` and `dg list defs --json` confirmed configuration and the inventory in section 7. The existing 11,212-row Parquet file had one distinct non-null value in each of six lineage columns. No new extraction. Git dry-run listed 25 candidates. No tracked exclusions or common credential signatures were found in the review.
 
@@ -170,6 +212,8 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 9. Known issues and technical debt
 
+- Dagster 1.13.35 flags the explicit asset `backfill_policy` parameter as beta. Recheck the one-day policy on upgrade. Pool enforcement depends on using the configured instance.
+
 - Full Parquet verification requires another decoded table. Hard stops may leave locks or temporary files. File replacement and Dagster event recording are separate. Check run lineage after interruptions.
 - The cooperative deadline can reject late results but cannot interrupt all blocking operations. Matching counts and publication markers cannot guarantee a consistent snapshot. The 128 MiB Arrow guard excludes Python objects and temporary allocations.
 - The profile measures publication recency only when run. Inspect the latest run as well as the last successful materialization. Neither proves complete arrival of recent requests. No automated freshness monitoring is configured.
@@ -182,16 +226,16 @@ The restart test was manual. This review did not repeat it or establish current 
 
 - Compare successive publications for field changes, timestamps and deletions. Confirm the source timezone.
 - Add repeatable tests for startup and persistence. Investigate Windows compute log capture and clean shutdown.
-- Investigate six closures before creation without rewriting Bronze values.
+- Investigate 37 closures before creation across the seven days without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Obtain separate approval before pushing the feature branch, opening a pull request or merging.
+1. Obtain separate approval before pushing the Phase 3 branch.
 2. Keep incremental extraction provisional pending cross-publication validation.
 
 ## 12. Git branch and latest commit
 
-- `feature/nyc311-bronze-ingestion` starts at `6d63624`, the [PR #3](https://github.com/raobhaskara/urbanpulse-311/pull/3) merge of Phase 2A. Local implementation commits are `6bd5b25` (contract), `4127a9b` (extraction) and `74095d6` (asset and storage). This status snapshot accompanies the fourth commit, `docs(bronze): document architecture and live ingestion validation`. No push has been performed.
+- `feature/nyc311-partitions-backfills` branches from `75f2d38`, the [Phase 2B PR #4](https://github.com/raobhaskara/urbanpulse-311/pull/4) merge. The Phase 3 documentation commit completes the local series. See `git log -3 --oneline` for commit IDs.
 
 ## 13. Last updated date
 

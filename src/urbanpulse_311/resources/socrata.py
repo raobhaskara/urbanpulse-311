@@ -14,6 +14,7 @@ from typing import Any
 import dagster as dg
 import httpx
 
+NYC_API_POOL = "nyc311_api"
 NYC_ORIGIN = "https://data.cityofnewyork.us"
 RETRYABLE = {429, 500, 502, 503, 504}
 MAX_WAIT = 60

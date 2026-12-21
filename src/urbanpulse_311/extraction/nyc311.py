@@ -2,12 +2,12 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from time import monotonic
 
 import pyarrow as pa
 
-from ..contracts.bronze import SOURCE_FIELDS, Lineage, SchemaReport, build_page, inspect_schema
+from ..contracts.bronze import SCHEMA, SOURCE_FIELDS, Lineage, SchemaReport, build_page, inspect_schema
 from ..contracts.nyc311 import DATASET_ID, PRIMARY_KEY, ContractError
 from ..resources.socrata import ReadBudget, SocrataResource
 
@@ -30,6 +30,7 @@ class Extraction:
     retry_wait_seconds: float
     closed_before_created: int
     invalid_closed_date: int
+    empty_approved_for: date | None = None
 
 
 def _snapshot(resource: SocrataResource, budget: ReadBudget) -> tuple[int, SchemaReport]:
@@ -54,7 +55,7 @@ def _snapshot(resource: SocrataResource, budget: ReadBudget) -> tuple[int, Schem
 
 def extract_day(
     resource: SocrataResource, lineage: Lineage, *, page_size: int = 1000,
-    deadline_seconds: float = 300,
+    deadline_seconds: float = 300, empty_approved_for: date | None = None,
 ) -> Extraction:
     """Fail closed on inconsistent pages. Source checks cannot guarantee snapshot isolation."""
     budget = ReadBudget(deadline_seconds)
@@ -63,9 +64,13 @@ def extract_day(
         raise ValueError("Expected one calendar day")
     if type(page_size) is not int or not 1 <= page_size <= 1000:
         raise ValueError("Expected page size from 1 to 1000")
+    if empty_approved_for is not None and empty_approved_for != start:
+        raise ContractError("Empty-day approval must match the selected partition")
     publication, report = _snapshot(resource, budget)
     expected = resource.get_window_count(DATASET_ID, start, end, budget=budget)
-    if not 0 < expected <= min(MAX_ROWS, MAX_PAGES * page_size):
+    if expected == 0 and empty_approved_for != start:
+        raise ContractError("Unexpected zero count without date-specific approval")
+    if not 0 <= expected <= min(MAX_ROWS, MAX_PAGES * page_size):
         raise ContractError("Window count outside extraction limits")
 
     batches: list[pa.RecordBatch] = []
@@ -97,7 +102,7 @@ def extract_day(
         invalid += page.invalid_closed_date
         budget.remaining()
 
-    table = pa.Table.from_batches(batches)
+    table = pa.Table.from_batches(batches, schema=SCHEMA)
     final_count = resource.get_window_count(DATASET_ID, start, end, budget=budget)
     if table.num_rows != expected or final_count != expected:
         raise ContractError("Window count changed during extraction")
@@ -110,4 +115,5 @@ def extract_day(
         expected_rows=expected, pages=len(batches), duration_seconds=monotonic() - budget.started,
         attempts=budget.attempts, retries=budget.retries, retry_wait_seconds=budget.wait_seconds,
         closed_before_created=early, invalid_closed_date=invalid,
+        empty_approved_for=empty_approved_for,
     )

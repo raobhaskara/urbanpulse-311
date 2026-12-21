@@ -72,8 +72,9 @@ uses the initialized Socrata resource. The profile still uses its own small samp
 
 1. Read metadata, verify the dataset, publication marker and row identifier,
    report drift and require compatible fields.
-2. Request `count(*) as n` with both date bounds. Reject zero rows, over 50,000
-   rows or more than 100 pages. Page size defaults to 1,000 and can be smaller.
+2. Request `count(*) as n` with both date bounds. Reject more than 50,000
+   rows or 100 pages. Zero rows require [date-specific approval](partitions-backfills.md#empty-partitions).
+   Page size defaults to 1,000 and can be smaller.
 3. Use the same window for every page, ordered by `created_date ASC, unique_key ASC`.
    After the first page, add a strict continuation predicate. For example,
    if the last synthetic request was 0008 at midnight, the next filter is
@@ -154,27 +155,24 @@ The relative path for the first verified day is
 
 ### Reading
 
-`load_input` returns an Arrow table. Supply a single ISO `source_date`
-such as `2026-12-11` in InputContext config or input/upstream definition
-metadata. Missing or conflicting dates fail. The manager validates the
-stored schema and lineage. It never chooses a file by modification time.
+The [partition-aware IO manager](partitions-backfills.md#phase-33-partition-aware-parquet-io)
+loads an Arrow table for the single upstream Bronze day selected by Dagster.
+Manual dates no longer select files. Missing or multiple keys fail before
+file access. Stored schema, window lineage and creation dates must match.
 
-## Phase 2B.4 registered asset
+## Registered asset after Phase 3.2
 
 The component registers `nyc311_bronze_requests` in group `bronze` with
 `deps=[nyc311_source_profile]`. This edge orders the two assets without
-passing profile data into Bronze. Select both assets together. Selecting
-Bronze alone fails before any request because the asset checks this run's
-materialization events. A failed profile blocks the downstream step.
-
-The default configuration below matches the verified trial. Executing
-both assets against NYC requires separate approval.
+passing profile data into Bronze. When both are selected together a failed
+profile blocks Bronze. Bronze can also run independently for one selected
+[daily partition](partitions-backfills.md). Remove `source_date` from Bronze run config.
+The usual optional asset configuration is
 
 ```yaml
 ops:
   nyc311_bronze_requests:
     config:
-      source_date: "2026-12-11"
       page_size: 1000
 ```
 
@@ -192,7 +190,7 @@ cleanup, a failed profile and a Bronze-only selection.
 
 ## Phase 2B.5 live trial on December 20, 2026
 
-Both runs selected the profile and Bronze via `uv run --locked --offline dg launch --assets "nyc311_source_profile,nyc311_bronze_requests"`.
+This historical command predates mandatory partition selection. Both runs selected the profile and Bronze via `uv run --locked --offline dg launch --assets "nyc311_source_profile,nyc311_bronze_requests"`.
 The uv offline flag applies to dependency resolution. The resource performed live HTTPS reads.
 
 | Run | Dagster ID | Extraction seconds | Bronze attempts | File bytes |
@@ -223,6 +221,13 @@ labels Problem (formerly Complaint Type) and Problem Detail (formerly Descriptor
 differed from the abbreviated baseline. This alone does not establish a rename.
 Phase 2B.6 aligned the baseline with the observed labels. The selected fields,
 types and validation rules are unchanged, so contract version 1 still applies.
+
+## Phase 3.4 observation metadata
+
+New files retain the original 24 columns and add a JSON observation in
+the Parquet schema metadata. The [observation contract](partitions-backfills.md#phase-34-observation-metadata)
+describes the payload digest, publication marker, legacy reads and empty-day
+safeguards. The IO manager verifies this metadata before publication.
 
 ## Memory
 

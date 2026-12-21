@@ -2,7 +2,9 @@
 
 UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by building a reproducible pipeline from public records to municipal service metrics.
 
-**Phase 2B.6 · NYC 311 daily Bronze ingestion.** The profile alone reads metadata and three fields from one request. Selecting both assets runs the profile and then writes a day of requests to local Parquet. The [Bronze workflow](docs/bronze-ingestion.md) successfully published and replaced the December 11, 2026 file with 11,212 requests in a controlled live trial.
+**Phase 3 · Daily partitions and historical backfills.** The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
+
+Select one completed New York day on `nyc311_bronze_requests`. Remove `source_date` from older run configurations. Bronze can run independently of the profile. Both share one NYC API slot on the configured instance. Backfills use one run per date. Rematerializing a day replaces its current Parquet file after validation. See the [partition guide](docs/partitions-backfills.md) for the empty-day policy and recovery steps.
 
 | Status | Technology and scope |
 | --- | --- |
@@ -27,7 +29,7 @@ uv --version
 git --version
 ```
 
-Clone the default branch for the latest merged version. To review Phase 2B before it merges, use `git switch feature/nyc311-bronze-ingestion` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
+Clone the default branch for the latest merged version. To review Phase 3, use `git switch feature/nyc311-partitions-backfills` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
 
 ```powershell
 git clone https://github.com/raobhaskara/urbanpulse-311.git
@@ -43,7 +45,7 @@ uv run dg --version
 uv run dagster --version
 ```
 
-## Validate the foundation
+## Validate the project
 
 ```powershell
 uv lock --check
@@ -100,7 +102,7 @@ This manual check records a snapshot. A previous HEALTHY result can remain visib
 
 Wait for the webserver startup message, then open [Dagster](http://localhost:3000) and check that the `urbanpulse-311` code location loads. Leave the terminal open while developing.
 
-The launcher sets `DAGSTER_HOME` to `$HOME\urbanpulse_runtime\dagster_home` outside the checkout. It copies [the instance template](config/dagster.yaml) only when the active file is missing, initializes SQLite, then starts the webserver and daemon. Later template changes require reviewing the active copy. Running `uv run dg dev` directly without a configured home can create temporary storage.
+The launcher sets `DAGSTER_HOME` to `$HOME\urbanpulse_runtime\dagster_home` outside the checkout. It copies [the instance template](config/dagster.yaml) only when the active file is missing, initializes SQLite and verifies the [single NYC API slot](docs/partitions-backfills.md#phase-35-backfill-policy-and-concurrency) before starting the webserver and daemon. Later template changes require reviewing the active copy. Running `uv run dg dev` directly without a configured home can create temporary storage.
 
 | Location under DAGSTER_HOME | Purpose |
 | --- | --- |

@@ -16,6 +16,7 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect", forbid_network)
 
     from urbanpulse_311.definitions import defs
+    from urbanpulse_311.partitions import nyc311_daily_partitions
     from urbanpulse_311.resources.socrata import SocrataResource
 
     project = defs()
@@ -29,6 +30,10 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert bronze.asset_deps[bronze_key] == {key}
     assert {"socrata", "bronze_parquet"} <= bronze.required_resource_keys
     profile = project.resolve_assets_def(key)
+    assert bronze.partitions_def == nyc311_daily_partitions
+    assert profile.partitions_def is None
+    assert bronze.backfill_policy == dg.BackfillPolicy.multi_run(max_partitions_per_run=1)
+    assert bronze.op.pool == profile.op.pool == "nyc311_api"
     assert profile.is_executable
     assert profile.group_names_by_key[key] == "source_monitoring"
     assert "socrata" in profile.required_resource_keys
