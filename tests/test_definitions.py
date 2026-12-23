@@ -24,7 +24,18 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
 
     key = dg.AssetKey("nyc311_source_profile")
     bronze_key = dg.AssetKey("nyc311_bronze_requests")
-    assert {spec.key for spec in project.resolve_all_asset_specs()} == {key, bronze_key}
+    silver_key = dg.AssetKey("nyc311_silver_requests_current")
+    updates = dg.AssetKey("nyc311_bronze_incremental")
+    assert {spec.key for spec in project.resolve_all_asset_specs()} == {
+        key, bronze_key, silver_key, updates,
+    }
+    incremental = project.resolve_assets_def(updates)
+    assert incremental.partitions_def is None
+    assert incremental.asset_deps[updates] == {key}
+    assert incremental.op.pool == "nyc311_api"
+    silver = project.resolve_assets_def(silver_key)
+    assert silver.asset_deps[silver_key] == {bronze_key, updates}
+    assert silver.partitions_def is None and silver.group_names_by_key[silver_key] == "silver"
     bronze = project.resolve_assets_def(bronze_key)
     assert bronze.is_executable and bronze.group_names_by_key[bronze_key] == "bronze"
     assert bronze.asset_deps[bronze_key] == {key}

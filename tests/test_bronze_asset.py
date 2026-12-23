@@ -24,14 +24,14 @@ PAGES = json.loads(
 @pytest.fixture
 def target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("URBANPULSE_DATA_ROOT", str(tmp_path))
-    return tmp_path / "bronze/nyc311_requests/2024/12/nyc311_2024-12-11.parquet"
+    return tmp_path / "bronze/erm2-nwe9/current/2024-12-11.json"
 
 
 def run_graph(*, fail: bool = False) -> dg.ExecuteInProcessResult:
     project = defs()
     return dg.materialize(
         list(project.assets), resources=project.resources,
-        partition_key="2024-12-11",
+        selection=["nyc311_source_profile", KEY], partition_key="2024-12-11",
         run_config={"ops": {KEY: {"config": {"page_size": 2}}}},
         raise_on_error=not fail,
     )
@@ -52,7 +52,7 @@ def test_registered_graph(
 
     def respond(request: httpx.Request) -> httpx.Response:
         if api.call_count > 2:
-            owners.append(lock.read_text())
+            owners.append(json.loads(lock.read_text())["operation_id"])
         response = next(responses)
         return response if isinstance(response, httpx.Response) else httpx.Response(200, json=response)
 
@@ -60,7 +60,7 @@ def test_registered_graph(
 
     def publish(src: Path, dest: Path) -> None:
         if Path(dest) == target:
-            owners.append(lock.read_text())
+            owners.append(json.loads(lock.read_text())["operation_id"])
             if failure == "publication":
                 raise PermissionError("simulated sharing violation")
         original(src, dest)
@@ -71,10 +71,11 @@ def test_registered_graph(
     if failure:
         assert not result.success and not result.asset_materializations_for_node(KEY)
         assert len(owners) == (2 if failure == "extraction" else 8)
-        assert not list(target.parent.iterdir())
+        assert not target.exists() and not lock.exists()
         return
     assert result.success and owners == [result.run_id] * 8
     assert not lock.exists()
+    target = Path(result.asset_materializations_for_node(KEY)[0].metadata["parquet_path"].value)
     table = pq.read_table(target)
     assert table.num_rows == 3 and table["_dagster_run_id"].to_pylist() == [result.run_id] * 3
     event = result.asset_materializations_for_node(KEY)[0]
@@ -147,7 +148,7 @@ def test_bronze_independently_uses_partition(
         assert call.args[0].url.params["$where"] == (
             "created_date >= '2024-02-29T00:00:00' AND created_date < '2024-03-01T00:00:00'"
         )
-    path = target.parents[2] / "2024/02/nyc311_2024-02-29.parquet"
+    path = Path(event.metadata["parquet_path"].value)
     assert pq.read_table(path)["_source_window_start"][0].as_py().isoformat() == key
     assert not target.exists()
 

@@ -53,12 +53,10 @@ def encode_observation(values: dict[str, Any]) -> bytes:
 def verify_observation(
     table: pa.Table, day: date, *, expected: dict[str, Any] | None = None,
 ) -> None:
-    """Verify after schema and row checks. Legacy nonempty files lack this metadata."""
+    """Verify after schema and row checks."""
     raw = (table.schema.metadata or {}).get(OBSERVATION_KEY)
     if raw is None:
-        if expected is not None or not table.num_rows:
-            raise ContractError("Missing Bronze observation metadata")
-        return
+        raise ContractError("Missing Bronze observation metadata")
     try:
         stored = json.loads(raw)
         if table.num_rows:

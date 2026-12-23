@@ -1,5 +1,193 @@
 # Phase 3: Daily partitions and historical backfills
 
+## Initial 90 days and later months
+
+The [launcher](../src/urbanpulse_311/backfill.py) submits a single native
+Dagster OSS asset backfill. Preview from the repository root without a
+running server, network access or writes to the pipeline data root.
+
+```powershell
+uv run --locked --offline python -m urbanpulse_311.backfill
+uv run --locked --offline python -m urbanpulse_311.backfill --month 2025-11
+```
+
+The default selects the last 90 completed New York creation days from the
+same Dagster calendar as Bronze, excluding today. On December 21, 2026
+in New York that is September 22 through December 20 inclusive. A month
+argument selects the whole specified calendar month, including leap days.
+November 2025 has 30 keys. Reject partial, future or pre-2020 months.
+The default is recalculated on each invocation, including at launch.
+Repeat launches create new observations. This is an explicit bootstrap,
+not an automatic rolling refresh on every server startup.
+
+### Launch and monitoring
+
+After separate live approval, run the project launcher, check source health
+and available disk space, and review existing activity and target paths.
+Run the relevant preview command with `--launch` appended. The uv offline
+option concerns package resolution only. Launching submits real API work.
+The local webserver and daemon must be running with the intended data root.
+The command checks both assets and one idle nyc311_api operation slot
+on 127.0.0.1 port 3000, submits once and prints the backfill ID. Monitor
+that ID in Dagster. Submission is asynchronous. After an uncertain response
+inspect existing backfills before retrying. Avoid simultaneous launches
+against one DuckDB database.
+
+Each selected day gets its own nyc311_bronze_requests run. Dagster tracks
+the targeted dependencies and requests the single unpartitioned
+nyc311_silver_requests_current asset once all selected days materialize.
+It does not require historical days outside the selected window. A failed
+day blocks that Silver request. Review failed runs and resume the original
+backfill where appropriate. If repairing a day independently, select Silver
+after recovery. An unrelated manual
+Silver run can read already promoted days while a backfill is incomplete.
+
+For a UI-initiated equivalent, include both assets in the same backfill,
+select only the intended Bronze dates and launch. For a Bronze-only launch, run Silver separately.
+
+Silver scans eligible current pointers across all available days and skips
+matching receipts. For a November 2025 backfill, a missing key is inserted,
+an older version of an existing key is skipped, and a newer version can
+update that key. Equal-time conflicting values fail for investigation.
+Historical runs never read or advance an incremental extraction watermark.
+Capture the separate bootstrap boundary before a live initial load when
+the incremental checkpoint is available.
+
+[Offline tests](../tests/test_backfill.py) check 90-day and month targets,
+the GraphQL schema and mocked submission, and native scheduler iterations
+against a temporary Dagster instance. Two days are materialized with
+synthetic responses. The failure case withholds Silver. The test uses
+internal scheduling helpers specific to the pinned Dagster release.
+No live backfill is implied by these tests.
+
+## Incremental-only development reset
+
+On December 21, 2026 the old Bronze dataset and DuckDB moved to
+`~/urbanpulse_runtime/before_incremental_20261221`. Dagster event history
+was retained. Old daily materializations no longer represent active files.
+
+Main run `ede5982e-d38f-420f-bcf1-bca8a63bebfa` started with no checkpoint,
+daily pointers or Silver database. The two incremental-sync assets used
+the configuration below with a 600-second deadline and immutable Silver.
+The December 15 UTC floor selects update times across creation dates.
+It does not provide full historical coverage. Keep this floor on future runs.
+
+The scan published 203,023 records in 204 pages with zero retries under
+marker 1797820339. Silver inserted every key once. Watermark
+2026-12-21T02:32:28.786Z gives the next inclusive start of
+2026-12-21T01:32:28.786Z. Silver-only replay
+`89fbb990-4984-44cc-a0a6-931b8a08d5e4` skipped the sole receipt and read
+zero input rows. Full row comparisons and current-state checksums matched.
+
+## Phase 4.7 validation scope
+
+The [live incremental trial](incremental-ingestion-design.md#47-live-incremental-validation)
+used a separate copy of the 90-day baseline. The old 990,804-row archive and isolated trial were deleted after the fresh main load. Only the main incremental files remain.
+
+## Manual incremental Bronze
+
+Reload the code location and select only `nyc311_bronze_incremental` in
+the bronze group. This unpartitioned asset makes live NYC requests.
+Click Materialize. The first scan uses midnight UTC 14 days before the current UTC date,
+1,000 rows per page and a 600-second scan deadline. Further scans start
+60 minutes before the saved maximum, clamped to the initial floor.
+Set NYC311_INCREMENTAL_FLOOR_UTC during setup to override the project
+default. Keep the same floor once SQLite records the first batch.
+
+When the newest verified commit is under 24 hours old and the dataset
+marker, schema fingerprint and overlap match, the asset reports
+`status=skipped` with zero data pages. Dagster still records a successful
+materialization. Silver can process earlier pending observations.
+The next launch after 24 hours repeats the overlap scan. Skips and empty
+scans keep the previous checkpoint and create no published observation.
+
+To force an immediate overlap scan, use this optional run configuration.
+
+```yaml
+ops:
+  nyc311_bronze_incremental:
+    config:
+      force_refresh: true
+```
+
+A nonempty scan publishes one manifest and one Parquet file under
+`bronze/erm2-nwe9/incremental/<run-uuid>/` and records the commit in
+`control/nyc311.sqlite` under the runtime data root. Check status in the
+materialization metadata. Empty means no checkpoint change. Recovered
+means an earlier pending observation was completed without a fresh scan.
+See [recovery details](incremental-ingestion-design.md#45-dagster-boundary).
+
+## Silver catch-up
+
+After reloading the code location, select only `nyc311_silver_requests_current`
+to apply existing observations without an API call. Ensure the local DuckDB
+file is available to a single writer. Click Materialize with the defaults.
+
+For a separately approved live sync, select both `nyc311_bronze_incremental`
+and `nyc311_silver_requests_current`. Click Materialize selected. No creation-date selection is needed. Daily
+backfill runs can also pick up pending committed incremental observations.
+
+Silver checks promoted daily pointers first and committed SQLite generations
+second. At least one observation of either kind must exist. Incremental
+Bronze alone leaves Silver unchanged. Check processed_daily,
+processed_incremental, skipped_observations and row-action counts in the
+Silver materialization. If Silver fails after a successful publication,
+correct the reported error and rerun Silver alone. Previously committed
+observations are skipped. A missing or corrupt pending part must be
+recovered from the original verified files before retrying.
+
+## Phase 4.4 incremental scans
+
+The [incremental engine](incremental-ingestion-design.md#44-source-driven-scan)
+orders on Socrata update time and text key across all creation dates.
+Selecting a daily partition still executes the original creation-date scan.
+No incremental materialization is registered yet.
+
+## Phase 4.3 checkpoint boundary
+
+Historical materializations never seed or advance the [source-driven checkpoint](incremental-ingestion-design.md#43-separate-durable-progress-from-page-position).
+The SQLite ledger is tested offline. Daily backfill behavior is unchanged.
+
+## Live 90-day validation
+
+On December 21, 2026 UTC (December 20 Pacific), profile run
+`276501f8-a085-4ada-9409-e54c8328046d` succeeded with 44 business fields.
+Backfill `waupkvcf` completed successfully in 33m 10s. All 90 New York
+creation dates from September 22 through December 20 ran serially.
+Silver run `b7089b79-e554-453c-a346-a4e6fb9d1191` followed the last
+Bronze run and took 96.39 seconds. All 91 runs succeeded.
+
+| Check | Observed result |
+| --- | --- |
+| Bronze | 90 immutable observations, 990,804 rows, 34,574,110 Parquet bytes |
+| Bronze API | 1,040 pages, 1,400 HTTP attempts, zero retries, no reported schema drift |
+| Silver | 990,804 inserts, 990,804 distinct keys, 90 receipts |
+| Read-only reconciliation | All rows, business hashes, markers and receipts matched. Zero observations pending replay. |
+
+The initial load exercised inserts. Updates and stale-row protection
+remain covered by synthetic tests. No incremental watermark advanced.
+Peak worker memory remains unmeasured.
+
+All observations shared publication marker `1797820339` (02:32:19 UTC
+on December 21). Among 201 distinct `:updated_at` values, 98,703 rows
+shared 02:31:04.783 UTC on December 21. The maximum was 02:32:28.786 UTC,
+9.786 seconds beyond the marker. Keep the key tie-breaker and avoid
+inferring incremental coverage from either maximum or marker.
+
+| Creation date | Rows | Latest source creation time |
+| --- | ---: | --- |
+| 2026-12-18 | 11,112 | 23:59:43 |
+| 2026-12-19 | 9,127 | 23:59:59 |
+| 2026-12-20 | 801 | 02:46:13 |
+
+**December 20 may be incomplete.** A completed calendar day can still
+have unpublished records. The cause and source timezone remain unconfirmed.
+After separate approval and a newer publication, repeat that single day
+with immutable IO and Silver. Compare observations by key, update timestamp
+and business hash. Preserve the original observation and investigate missing
+keys before inferring deletions. The baseline also preserved 942 closures
+earlier than creation.
+
 ## Phase 3.1 calendar
 
 [The daily definition](../src/urbanpulse_311/partitions.py) models the date
@@ -51,7 +239,7 @@ summer cutoffs, contiguous windows, leap day, year rollover and DST duration.
 
 After reloading the code location, open the Bronze asset and use Materialize
 to select a single completed date. Review the selection before launching.
-Launching makes real API calls and may replace the existing day. Live trials
+Launching makes real API calls and publishes another observation. Live trials
 and backfills require separate approval. Remove `source_date` from saved
 run configuration. The usual override is `page_size` (1 to 1,000). The optional
 `empty_approved_for` exception is restricted to one verified day.
@@ -93,14 +281,10 @@ metadata cannot select a file.
 | Write | `OutputContext.asset_partition_key` | Extraction start and exclusive end, run ID, row count, table lineage, creation dates and existing reservation |
 | Read | `InputContext.asset_partition_key` | Stored schema, required values, window, dataset ID, contract version, consistent run lineage and creation day |
 
-For key `2026-12-11`, both operations resolve the same relative path:
-`bronze/nyc311_requests/2026/12/nyc311_2026-12-11.parquet`.
-No path migration is required. A successful read does not create a
-materialization event for a legacy file. Existing files still require
-approved rematerialization to establish native partition history.
+See [daily storage](immutable-bronze.md) for the pointer and observation paths.
 
 A downstream execution date can differ from its input date. The
-[offline integration test](../tests/test_parquet_io_manager.py) defines a
+[offline integration test](../tests/test_immutable_io.py) defines a
 test-only asset with a previous-day time window mapping. A December 12,
 2024 execution reads the December 11 table without extracting Bronze again.
 The project registers no new downstream asset. Multi-day reads remain
@@ -132,11 +316,7 @@ Python allocations. Empty content hashes the two bytes `[]`.
 The IO manager rereads the temporary file, recomputes its digest and compares
 the complete observation with the expected values before replacing the day.
 Reads verify the stored observation against the table and selected partition.
-Nonempty files without this key are treated as legacy files. The reader
-cannot distinguish legacy data from a file whose entire metadata key was
-removed. The digest detects content differences, not deliberate replacement
-of both data and metadata. A new publication may leave this day's data
-unchanged. Matching hashes cannot establish source completeness.
+Daily reads require both metadata keys and a verified manifest.
 
 ### Empty partitions
 
@@ -279,8 +459,7 @@ No residual daily locks or temporary files were found.
 Before launch, verified copies of December 11 and 12 were saved under
 `$HOME/urbanpulse_runtime/recovery/phase3.7/20261221T024805Z/`. All 18
 source fields matched their replacements. The other five dates had no
-existing output. Retain the backups. Future immutable observations will
-require versioned storage to preserve source payloads across reruns.
+existing output. Current runs preserve successive observations.
 
 **Memory limitation.** The live sampler did not reliably capture step PIDs.
 Peak ingestion RSS is unknown. Arrow MiB uses Table.nbytes on readback.
@@ -297,3 +476,44 @@ For a future benchmark, first test a synthetic worker that records its PID,
 run ID, partition and Windows psutil.Process().memory_info().peak_wset
 near step completion. Compare with an independent process monitor and
 report missing samples explicitly. Obtain approval before any live rerun.
+
+The [Phase 4.1 comparison](incremental-ingestion-design.md) uses these files
+and recovery copies read-only. Daily paths and rerun behavior remain unchanged.
+
+## Phase 4.1 historical extension
+
+December 20, 2026 Pacific. Interpreted two additional weeks as the 14
+completed dates immediately preceding the December 11-17 baseline.
+All target paths were absent and none had an existing materialization.
+Profile run 431f447c-5daa-4cf8-9726-91de2b8e3a8a passed. Native backfill
+rbnknqjn completed successfully in 309.744 seconds with 14 independent
+runs and no overlapping steps. The one-slot pool was free afterward.
+
+| Date | Rows | Pages | Closures before creation |
+|---|---:|---:|---:|
+| Nov 27 | 10,623 | 11 | 7 |
+| Nov 28 | 9,189 | 10 | 16 |
+| Nov 29 | 9,526 | 10 | 7 |
+| Nov 30 | 12,336 | 13 | 194 |
+| Dec 1 | 12,489 | 13 | 5 |
+| Dec 2 | 12,184 | 13 | 8 |
+| Dec 3 | 11,475 | 12 | 4 |
+| Dec 4 | 11,203 | 12 | 26 |
+| Dec 5 | 10,110 | 11 | 2 |
+| Dec 6 | 10,055 | 11 | 7 |
+| Dec 7 | 12,312 | 13 | 19 |
+| Dec 8 | 12,017 | 13 | 9 |
+| Dec 9 | 11,691 | 12 | 12 |
+| Dec 10 | 11,444 | 12 | 10 |
+| Total | 156,654 | 166 | 326 |
+
+The new files used 5,280,728 bytes. The 14 runs recorded 222 HTTP attempts,
+zero retries, 78.878 cumulative extraction seconds, no reported schema
+drift and zero malformed closure dates. Checked each run's single date,
+partition event, IO read, expected count, size, order, key uniqueness,
+lineage, marker and recomputed payload digest. Across all 21 files the
+digests verified and 233,042 rows had 233,042 distinct keys. Total size
+was 7,716,753 bytes. All markers were 1797820339. The original seven
+payload digest prefixes matched the offline baseline. No daily file was
+replaced. PID-based sampling again lacked reliable step attribution.
+No live memory estimate is reported. Validate instrumentation synthetically.

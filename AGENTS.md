@@ -6,6 +6,7 @@ data engineering platform using NYC 311
 public data.
 
 ## Technology Stack
+- DuckDB for Phase 4 Silver current state and processing receipts
 - Python 3.12
 - uv for dependency management
 - Dagster OSS
@@ -15,7 +16,6 @@ public data.
 
 Planned technologies
 
-- DuckDB
 - PostgreSQL in later phases
 - dbt Core
 - GitHub Actions
@@ -49,21 +49,69 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
-Phase 3.8 - Offline review complete. Local commits approved. Push requires separate approval.
+
+Phase 4 is functionally complete and awaiting mentor review. Phase 5 covers
+jobs, schedules and sensors. Defer live cross-publication validation of
+business-field changes to Phase 12.
+Default the initial scan to midnight UTC 14 days before launch. Reuse the committed floor on subsequent runs. The old daily
+archive and isolated trial data were deleted. See docs/partitions-backfills.md.
+Backfill waupkvcf and Silver reconciliation succeeded. Treat December 20
+as potentially incomplete. Obtain separate approval for a bounded recheck
+at a newer publication. Never seed a watermark from the historical load.
+
+Accepted Phase 4 decision - use :updated_at for candidate selection,
+text unique_key for identity and versioned business-field hashes for
+same-key change detection. Preserve Bronze observations. Keep the
+row-level comparison separate from the v1 payload integrity digest.
+Use urbanpulse_311.backfill for a combined historical load. Preview first.
+Default to 90 completed New York days or one complete requested YYYY-MM.
+Include one downstream Silver target. Bronze-only runs do not trigger Silver. Historical backfills
+must never advance incremental coverage.
+Phase 4.6 - Silver daily and incremental discovery and shared upserts. Keep SQLite
+extraction progress separate from transactional DuckDB receipts. Process
+only verified eligible observations. Read daily pointers first, then committed
+incremental generations using read-only SQLite. Skip matching DuckDB receipts before opening payloads and validate
+each new observation. Preserve one transaction per observation. Phase 4.7
+first ran in an isolated trial. Only the main incremental data remains. Obtain fresh approval
+for another live run or cutover. Compare changes at a newer publication.
+Phase 7 covers dbt and analytics. Use one versioned daily writer for all runs.
+Use isolated test roots and mocked HTTP. Use recovery_operation_id with the original operation UUID for
+recovery before extraction. Preserve operation seals and intents.
+Never bypass stale locks or auto-promote imports and replays.
+See docs/immutable-bronze.md. Daily v1 requires exactly one part and
+both metadata keys. Fresh live backfills require separate approval.
+The approved INSERT probe is complete. Null or equal platform timestamps
+are unsuitable for detecting new keys in this sample. A newer publication
+is needed to evaluate changes. Phase 4.3 SQLite checkpoint tested offline.
+Start at explicit UTC floor then reread 60 minutes from the source maximum,
+clamped to that floor. No upper timestamp filter. Page to empty under a
+deadline. Commit only verified incremental publications. Empty scans and
+failures preserve W. Phase 4.4 extract_updates stages Arrow pages only.
+Discard staging on failure. Phase 4.5 registers nyc311_bronze_incremental.
+Allow an optional UTC bootstrap floor override. Resolve pending.json before new scans.
+Only SQLite-committed incremental UUIDs are eligible for Silver. Verify
+the manifest and payload first. Live validation requires separate approval.
+Keep the historical and incremental publication paths separate.
+Recover pending publication first. Skip update pages only for a verified
+matching marker, schema and overlap within 24 hours unless force_refresh
+is set. Preserve pending Silver processing on metadata-only runs.
+See docs/incremental-ingestion-design.md. Require separate approval for
+live probes and each implementation milestone. Use synthetic data for offline checks.
+Never infer complete CDC from :updated_at or seed progress from daily files.
 See docs/phase-3-review.md. Live backfill worker peaks remain unknown.
 Validate memory sampling on a synthetic worker before a future benchmark.
-Preserve the Phase 3.6 and 3.7 recovery copies. Before future approved
+Before future approved
 runs, inventory and preserve existing target files.
-Keep one partition per run. Both NYC assets must use the nyc311_api pool.
+Keep one partition per run. All three API assets must use the nyc311_api pool.
 Verify its single operation slot on the same persistent instance before live
 runs. Preserve explicit instance limits and investigate configuration conflicts.
-Both live approvals are consumed. Obtain approval before further live runs.
+The approved probe and 14-day backfill are complete. Obtain approval before further live runs.
 Use simulated failures and temporary files for recovery exercises.
 Keep digest v1 compatible with the ordered Phase 2B source projection.
 Verify temporary Parquet contents and observation metadata before replacement.
 Reject zero rows by default. Only use empty_approved_for after explicit
 approval of that exact verified date. Never replace nonempty data with zero
-rows. Preserve read access to validated nonempty legacy files.
+rows.
 Use nyc311_daily_partitions from partitions.py for completed New York days
 starting 2020-01-01. Keep half-open local midnight windows across DST.
 The timezone is a project assumption. Calendar completion does not establish
@@ -81,13 +129,13 @@ to manual dates. Use mocked HTTP and temporary files until live approval.
 Preserve original timestamp strings and text identifiers. Use half-open
 source date windows. Keep the 44-field baseline distinct from the projection.
 Retain retry and drift diagnostics and share one deadline per extraction.
-Keep both bounds on every count and page. Never publish partial results.
+Keep both creation-date bounds on every daily count and page. Never publish partial results.
 Keep future runtime files outside Git and OneDrive.
 Keep API reads bounded. Never issue full-table counts during profiling.
 Use synthetic fixtures and mock the HTTP transport in tests.
 The resource owns HTTP retries. Avoid multiplying attempts in Dagster.
 Keep definition loading offline. The Socrata profile component registers
-two assets and two resources through defs/nyc311_source/defs.yaml.
+four assets and two resources through defs/nyc311_source/defs.yaml.
 Update the registry smoke test when adding definitions intentionally.
 Treat publication freshness as a point-in-time measurement, separate
 from request completeness. The approved one-row probe is complete. Further live extraction and publication require approval.

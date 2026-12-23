@@ -127,38 +127,11 @@ $env:URBANPULSE_DATA_ROOT = Join-Path $HOME 'urbanpulse_runtime/data'
 Use a local absolute path outside Git and OneDrive. The manager rejects
 Git ancestors, recognizable OneDrive paths and redirected subdirectories.
 The relative path for the first verified day is
-`bronze/nyc311_requests/2026/12/nyc311_2026-12-11.parquet`.
+`bronze/erm2-nwe9/daily/<date>/<observation-id>/part-00000.parquet`.
 
 ### Publication and recovery
 
-1. The asset calls `reserve_for_run(day, run_id)` before extraction. Dagster
-   releases the reservation during IO manager teardown even after an ordinary
-   publication failure. Standalone output handling locks only publication. An exclusive daily
-   lock file records the run ID. A competing writer fails immediately.
-2. `handle_output` checks the OutputContext run ID, extraction count,
-   Arrow schema, mandatory fields and daily lineage. It writes Snappy
-   Parquet to a unique temporary file in the target directory.
-3. Close and reopen the file. Check row count and compare every decoded
-   value with the original table. Only then use `os.replace` to publish.
-   Readers see the previous or new complete file on a local filesystem
-   supporting atomic replacement. Reruns replace the day without appending.
-   A Windows sharing violation can block replacement. Close the other
-   reader and retry. Ordinary failures clean up the writer's own temporary file.
-4. Report path, file size, row count and compression via OutputContext.
-   Replacement and Dagster event recording are separate operations.
-   A failure after replacement can leave valid data with a failed run.
-   Check the file's run ID, window and count against run history before
-   deciding to rerun. Atomic replacement does not guarantee power-loss durability.
-5. After a hard stop, inspect the lock's run ID and confirm no writer is
-   active before manually removing that stale lock or abandoned temporary
-   files. Never infer that a lock is safe to delete from age alone.
-
-### Reading
-
-The [partition-aware IO manager](partitions-backfills.md#phase-33-partition-aware-parquet-io)
-loads an Arrow table for the single upstream Bronze day selected by Dagster.
-Manual dates no longer select files. Missing or multiple keys fail before
-file access. Stored schema, window lineage and creation dates must match.
+The [daily store](immutable-bronze.md) verifies and publishes each observation before updating the current pointer.
 
 ## Registered asset after Phase 3.2
 
@@ -226,7 +199,7 @@ types and validation rules are unchanged, so contract version 1 still applies.
 
 New files retain the original 24 columns and add a JSON observation in
 the Parquet schema metadata. The [observation contract](partitions-backfills.md#phase-34-observation-metadata)
-describes the payload digest, publication marker, legacy reads and empty-day
+describes the payload digest, publication marker, verified reads and empty-day
 safeguards. The IO manager verifies this metadata before publication.
 
 ## Memory

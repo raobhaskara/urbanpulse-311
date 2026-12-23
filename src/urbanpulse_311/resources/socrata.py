@@ -178,7 +178,27 @@ class SocrataResource(dg.ConfigurableResource):
         self, dataset_id: str, start: date, end: date, fields: tuple[str, ...],
         *, cursor: tuple[datetime, str] | None, limit: int, page: int, budget: ReadBudget,
     ) -> list[dict[str, Any]]:
-        where = _window(start, end)
+        return self._ordered_page(
+            dataset_id, fields, _window(start, end), "created_date", start, cursor,
+            limit, page, budget,
+        )
+
+    def get_update_page(
+        self, dataset_id: str, start: datetime, fields: tuple[str, ...],
+        *, cursor: tuple[datetime, str] | None, limit: int, page: int, budget: ReadBudget,
+    ) -> list[dict[str, Any]]:
+        if start.utcoffset() != timedelta(0):
+            raise ValueError("Expected UTC update start")
+        where = f":updated_at >= '{start.isoformat().replace('+00:00', 'Z')}'"
+        return self._ordered_page(
+            dataset_id, fields, where, ":updated_at", start, cursor, limit, page, budget,
+        )
+
+    def _ordered_page(
+        self, dataset_id: str, fields: tuple[str, ...], where: str, column: str,
+        start: date, cursor: tuple[datetime, str] | None, limit: int, page: int,
+        budget: ReadBudget,
+    ) -> list[dict[str, Any]]:
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("Expected page size from 1 to 1000")
         if not isinstance(fields, tuple) or not fields or any(
@@ -186,18 +206,23 @@ class SocrataResource(dg.ConfigurableResource):
         ):
             raise ValueError("Expected explicit Socrata field names")
         if cursor is not None:
-            created, key = cursor
-            if created.tzinfo is not None or created.date() != start or not key.strip():
+            instant, key = cursor
+            if not isinstance(key, str) or not key.strip():
                 raise ValueError("Invalid page cursor")
-            stamp = created.isoformat()
+            if isinstance(start, datetime):
+                if instant.utcoffset() != timedelta(0) or instant < start:
+                    raise ValueError("Invalid update cursor")
+            elif instant.tzinfo is not None or instant.date() != start:
+                raise ValueError("Invalid page cursor")
+            stamp = instant.isoformat().replace("+00:00", "Z")
             escaped = key.replace("'", "''")
             where += (
-                f" AND (created_date > '{stamp}' OR "
-                f"(created_date = '{stamp}' AND unique_key > '{escaped}'))"
+                f" AND ({column} > '{stamp}' OR "
+                f"({column} = '{stamp}' AND unique_key > '{escaped}'))"
             )
         data = self._get(dataset_id, operation="page", page=page, budget=budget, params={
             "$select": ",".join(fields), "$where": where,
-            "$order": "created_date ASC, unique_key ASC", "$limit": str(limit),
+            "$order": f"{column} ASC, unique_key ASC", "$limit": str(limit),
         })
         if not isinstance(data, list) or len(data) > limit or any(
             not isinstance(row, dict) for row in data
