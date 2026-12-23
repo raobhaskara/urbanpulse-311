@@ -3,12 +3,14 @@
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from hashlib import sha256
 from time import monotonic
 
 import pyarrow as pa
 
 from ..contracts.bronze import SCHEMA, SOURCE_FIELDS, Lineage, SchemaReport, build_page, inspect_schema
 from ..contracts.nyc311 import DATASET_ID, PRIMARY_KEY, ContractError
+from ..contracts.observation import encode_observation
 from ..resources.socrata import ReadBudget, SocrataResource
 
 MAX_ROWS = 50_000
@@ -31,9 +33,12 @@ class Extraction:
     closed_before_created: int
     invalid_closed_date: int
     empty_approved_for: date | None = None
+    final_count: int | None = None
+    final_marker: int | None = None
+    query_sha256: str | None = None
 
 
-def _snapshot(resource: SocrataResource, budget: ReadBudget) -> tuple[int, SchemaReport]:
+def source_snapshot(resource: SocrataResource, budget: ReadBudget) -> tuple[int, SchemaReport]:
     metadata = resource.get_dataset_metadata(DATASET_ID, budget=budget)
     marker = metadata.get("rowsUpdatedAt")
     if metadata.get("id") != DATASET_ID or type(marker) is not int or marker <= 0:
@@ -66,7 +71,7 @@ def extract_day(
         raise ValueError("Expected page size from 1 to 1000")
     if empty_approved_for is not None and empty_approved_for != start:
         raise ContractError("Empty-day approval must match the selected partition")
-    publication, report = _snapshot(resource, budget)
+    publication, report = source_snapshot(resource, budget)
     expected = resource.get_window_count(DATASET_ID, start, end, budget=budget)
     if expected == 0 and empty_approved_for != start:
         raise ContractError("Unexpected zero count without date-specific approval")
@@ -106,7 +111,7 @@ def extract_day(
     final_count = resource.get_window_count(DATASET_ID, start, end, budget=budget)
     if table.num_rows != expected or final_count != expected:
         raise ContractError("Window count changed during extraction")
-    final_marker, final_report = _snapshot(resource, budget)
+    final_marker, final_report = source_snapshot(resource, budget)
     if final_marker != publication or final_report.fingerprint != report.fingerprint:
         raise ContractError("Publication or schema changed during extraction")
     budget.remaining()
@@ -115,5 +120,10 @@ def extract_day(
         expected_rows=expected, pages=len(batches), duration_seconds=monotonic() - budget.started,
         attempts=budget.attempts, retries=budget.retries, retry_wait_seconds=budget.wait_seconds,
         closed_before_created=early, invalid_closed_date=invalid,
-        empty_approved_for=empty_approved_for,
+        empty_approved_for=empty_approved_for, final_count=final_count, final_marker=final_marker,
+        query_sha256=sha256(encode_observation({
+            "dataset": DATASET_ID, "fields": SOURCE_FIELDS, "page_size": page_size,
+            "created_gte": start.isoformat(), "created_lt": end.isoformat(),
+            "order": ["created_date ASC", "unique_key ASC"],
+        })).hexdigest(),
     )

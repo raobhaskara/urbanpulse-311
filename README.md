@@ -2,9 +2,20 @@
 
 UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by building a reproducible pipeline from public records to municipal service metrics.
 
-**Phase 3 · Daily partitions and historical backfills.** The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
+The [active development runtime](docs/partitions-backfills.md#incremental-only-development-reset) started fresh with 203,023 incremental records. The old 90-day baseline and trial data were deleted.
 
-Select one completed New York day on `nyc311_bronze_requests`. Remove `source_date` from older run configurations. Bronze can run independently of the profile. Both share one NYC API slot on the configured instance. Backfills use one run per date. Rematerializing a day replaces its current Parquet file after validation. See the [partition guide](docs/partitions-backfills.md) for the empty-day policy and recovery steps.
+**Phase 4 · Incremental ingestion and Silver current state.** See [Silver processing](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state) for implementation details. The [live 90-day backfill](docs/partitions-backfills.md#live-90-day-validation) loaded 990,804 distinct requests into DuckDB. December 20, 2026 may have incomplete source coverage. The [incremental scan engine](docs/incremental-ingestion-design.md#44-source-driven-scan) uses a fixed exclusive UTC end on every page. Phase 4.8 changes have offline coverage. The earlier live trial predates these changes. The [incremental publisher](docs/partitions-backfills.md#manual-incremental-bronze) is registered. Silver consumes promoted daily observations and committed incremental updates. See [combined and Silver-only runs](docs/partitions-backfills.md#silver-catch-up). The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
+
+Preview the initial 90 completed New York days or a later historical month.
+Both previews are offline. The [backfill guide](docs/partitions-backfills.md#initial-90-days-and-later-months)
+explains how to submit a combined immutable Bronze and Silver backfill.
+
+```powershell
+uv run --locked --offline python -m urbanpulse_311.backfill
+uv run --locked --offline python -m urbanpulse_311.backfill --month 2025-11
+```
+
+Select a completed date on `nyc311_bronze_requests` and click Materialize. Each run publishes a separate observation. Select Silver in the same backfill or materialize `nyc311_silver_requests_current` afterward. Both use the default storage configuration. See the [partition guide](docs/partitions-backfills.md).
 
 | Status | Technology and scope |
 | --- | --- |
@@ -12,9 +23,13 @@ Select one completed New York day on `nyc311_bronze_requests`. Remove `source_da
 | Implemented | HTTPX resource with offline pytest coverage |
 | Implemented | Dagster component registration and offline definition-loading test |
 | Implemented | Bounded daily extraction and PyArrow Parquet IO manager with offline integration tests |
-| Planned | DuckDB analytics, dbt Core transformations, PostgreSQL and GitHub Actions |
+| Implemented | Incremental Bronze extraction and DuckDB Silver upserts with offline integration tests |
+| Verified | [Isolated live incremental sync and replay](docs/incremental-ingestion-design.md#47-live-incremental-validation) |
+| Planned | Cross-publication change validation, dbt Core transformations, PostgreSQL and GitHub Actions |
 
 ## Set up on Windows
+
+Incremental Bronze starts at midnight UTC 14 days before the first run date with a 60-minute overlap, 1,000 rows per page and a 600-second deadline. Review the [upgrade and recovery instructions](docs/partitions-backfills.md#manual-incremental-bronze) before the first run on an existing ledger. Click Materialize directly. Each fresh run scans the overlap by default. For a different starting point, set `NYC311_INCREMENTAL_FLOOR_UTC` in `.env` before the first run.
 
 Use PowerShell with Git, Python 3.12 and uv. The installation command below requires WinGet. If uv is already installed, skip the first command. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/) for alternatives.
 
@@ -29,7 +44,7 @@ uv --version
 git --version
 ```
 
-Clone the default branch for the latest merged version. To review Phase 3, use `git switch feature/nyc311-partitions-backfills` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
+Clone the default branch for the latest merged version. To review Phase 4, use `git switch feature/nyc311-incremental-ingestion` after cloning once the branch has been published. Local uncommitted work is unavailable in a fresh clone.
 
 ```powershell
 git clone https://github.com/raobhaskara/urbanpulse-311.git
@@ -55,7 +70,7 @@ uv run dg check defs
 uv run dg list defs --json
 ```
 
-These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list two executable assets (`nyc311_source_profile` in `source_monitoring` and `nyc311_bronze_requests` in `bronze`) and two resources (`socrata` and `bronze_parquet`). The other four lists are empty.
+These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list four executable assets (`nyc311_source_profile` in `source_monitoring`, `nyc311_bronze_requests` and `nyc311_bronze_incremental` in `bronze` and `nyc311_silver_requests_current` in `silver`) and two resources (`socrata` and `bronze_parquet`).
 
 ## Test the Socrata resource
 
@@ -67,7 +82,7 @@ Transient failures have a four-attempt ceiling per request, including the first 
 
 ## How the profile works
 
-The [project entry point](src/urbanpulse_311/definitions.py) scans `defs/` and finds [the YAML instance](src/urbanpulse_311/defs/nyc311_source/defs.yaml). Its type points to [SocrataProfileComponent](src/urbanpulse_311/components/socrata_profile_component.py). The component supplies both assets, the shared `socrata` resource and the `bronze_parquet` IO manager.
+The [project entry point](src/urbanpulse_311/definitions.py) scans `defs/` and finds [the YAML instance](src/urbanpulse_311/defs/nyc311_source/defs.yaml). Its type points to [SocrataProfileComponent](src/urbanpulse_311/components/socrata_profile_component.py). The component supplies all four assets, the shared `socrata` resource and the `bronze_parquet` IO manager.
 
 Discovery makes the asset available in the catalog without executing it. After starting or reloading the code location, look under `source_monitoring`. The first live run succeeded on December 20, 2026. View the latest materialization to inspect its metadata without querying NYC again. During execution the profile follows these steps.
 

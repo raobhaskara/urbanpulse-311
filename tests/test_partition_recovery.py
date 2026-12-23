@@ -80,7 +80,7 @@ def test_recover_one_of_seven_days(
     local: dg.DagsterInstance, api: Mock, published: dict, tmp_path: Path,
 ) -> None:
     project = defs()
-    folder = tmp_path / "data/bronze/nyc311_requests/2024/12"
+    folder = tmp_path / "data/bronze/erm2-nwe9"
     failed = "2024-12-14"
     keys = [f"2024-12-{day}" for day in range(11, 18)]
 
@@ -100,21 +100,21 @@ def test_recover_one_of_seven_days(
             assert not events and "Incomplete" in str(run.failure_data_for_node(BRONZE).error)
         else:
             assert [event.partition for event in events] == [key]
-        assert not list(folder.glob("*.lock")) and not list(folder.glob("*.tmp"))
+        assert not list(folder.rglob("*.lock")) and not list(folder.rglob("*.tmp"))
         return run.run_id
 
     def hashes() -> dict[str, str]:
-        return {p.name: sha256(p.read_bytes()).hexdigest() for p in folder.glob("*.parquet")}
+        return {p.parent.parent.name: sha256(p.read_bytes()).hexdigest() for p in folder.rglob("*.parquet")}
 
     runs = {key: materialize(key, key == failed) for key in keys}
     before = hashes()
-    assert set(before) == {f"nyc311_{key}.parquet" for key in keys if key != failed}
+    assert set(before) == {key for key in keys if key != failed}
     recovered = materialize(failed)
     assert recovered != runs[failed]
     after = hashes()
     assert len(after) == 7 and before.items() <= after.items()
     for key in keys:
-        table = pq.read_table(folder / f"nyc311_{key}.parquet")
+        table = pq.read_table(next((folder / "daily" / key).glob("*/part-00000.parquet")))
         observed = json.loads(table.schema.metadata[OBSERVATION_KEY])
         assert observed["partition_key"] == key
         assert observed["dagster_run_id"] == (recovered if key == failed else runs[key])

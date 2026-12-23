@@ -1,6 +1,8 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 3.8 — Offline review complete. Live backfill worker peak memory remains unmeasured.** The owner reports mentor acceptance of Phases 2A and 2B. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The incremental extraction contract remains provisional pending validation across publications.
+**Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [mentor review](docs/incremental-ingestion-design.md#phase-48-mentor-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 12.
+
+**Phase 4.7 — Fresh incremental-only main runtime and replay verified. Live historical bootstrap reconciled. December 20 coverage remains provisional. The evidence below includes historical trials from before the development reset.** The owner reports mentor acceptance of Phases 2A, 2B and 3. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The change detection strategy is accepted. Its coverage remains under investigation.
 
 ## 1. Project objective
 
@@ -62,17 +64,33 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 
 - **Phase 3.7.** [Native backfill results](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) cover December 11-17, 2026. Seven daily files reconciled with 76,388 distinct requests.
 
-**Phase 3.8** reviewed [20 acceptance criteria](docs/phase-3-review.md). Nineteen met, one partially measured. External review is pending.
+**Phase 3.8** reviewed [20 acceptance criteria](docs/phase-3-review.md). Nineteen met, one partially measured. The owner reports mentor acceptance.
+
+**Phase 4.1 baseline extension.** [14 additional daily partitions](docs/partitions-backfills.md#phase-41-historical-extension) succeeded. The comparison across newer publications remains pending.
+
+**Phase 4.2.1** added [strict daily manifest validation](src/urbanpulse_311/contracts/manifest.py) and [62 offline cases](tests/test_manifest.py).
+
+**Phase 4.2.2** added the [local observation store](src/urbanpulse_311/storage/observations.py) and [27 storage tests](tests/test_observation_store.py).
+
+
+
+**Phase 4.6.** The [Silver asset](src/urbanpulse_311/assets/silver_requests.py) discovers promoted immutable daily snapshots and SQLite-committed incremental batches. The [DuckDB consumer](src/urbanpulse_311/storage/silver.py) also handles synthetic incremental batches. The initial live load inserted 990,804 distinct requests.
+
+**Historical bootstrap.** The [backfill launcher](src/urbanpulse_311/backfill.py) defaults to 90 completed New York days and supports a complete historical month. See the [operating guide](docs/partitions-backfills.md#initial-90-days-and-later-months).
 
 ## 4. Current implementation status
 
+All daily runs use the [verified observation store](docs/immutable-bronze.md). Silver discovers promoted dates automatically.
+
+The combined launcher selects immutable Bronze for the requested dates and one downstream Silver run. It does not alter an incremental watermark. The [accepted decision](docs/incremental-ingestion-design.md#accepted-change-detection-decision) uses `:updated_at` for candidates, text `unique_key` for identity and business-field hashes for changes. The source-driven SQLite checkpoint is implemented and tested offline. Phase 4.4 implements incremental extraction with mocked API responses. The [Phase 4.5 publisher](docs/incremental-ingestion-design.md#45-dagster-boundary) verifies the immutable observation before committing SQLite progress. New streams default to midnight UTC 14 days before launch. Committed streams retain their original floor.
+
 Run `.\scripts\start-dagster.ps1` from the repository root to start local development. The launcher sets `DAGSTER_HOME` for the process, copies the template only if missing, initializes the instance, verifies the shared API slot and starts `uv run dg dev`. It restores prior environment settings on exit.
 
-The YAML component in `defs/nyc311_source/defs.yaml` registers two assets. The unpartitioned profile checks API availability, schema, key configuration and publication freshness. Bronze can run independently. When both run together, the profile executes first.
+The YAML component in `defs/nyc311_source/defs.yaml` registers four assets. The unpartitioned profile checks API availability, schema, key configuration and publication freshness. Bronze can run independently. When both run together, the profile executes first.
 
-Bronze uses one completed New York day per run and rejects the old `source_date` setting. The shared Socrata resource handles HTTP retries and bounded extraction. The IO manager validates lineage, publishes daily Snappy Parquet with observation metadata and reads the mapped upstream partition. Empty results require date-specific approval and cannot replace nonempty data.
+Daily Bronze uses one completed New York day per run and rejects the old `source_date` setting. The shared Socrata resource handles HTTP retries and bounded extraction. The IO manager validates lineage, publishes daily Snappy Parquet with observation metadata and reads the mapped upstream partition. Empty results require date-specific approval and cannot replace nonempty data.
 
-The single-day trial and seven-day backfill succeeded on the persistent SQLite instance. Both assets share one `nyc311_api` execution slot. Live backfill worker peak memory remains unknown.
+The single-day trial and seven-day backfill succeeded on the persistent SQLite instance. The three API assets share one `nyc311_api` execution slot. Live backfill worker peak memory remains unknown.
 
 ## 5. Current repository structure
 
@@ -88,18 +106,20 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
-├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md}
+├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
 │   ├── __init__.py
 │   ├── definitions.py
 │   ├── partitions.py
-│   ├── assets/{__init__.py,source_profile.py,bronze_requests.py}
+│   ├── backfill.py
+│   ├── assets/{__init__.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
 │   ├── components/{__init__.py,socrata_profile_component.py}
-│   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py}
-│   ├── extraction/{__init__.py,nyc311.py}
+│   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py,manifest.py}
+│   ├── extraction/{__init__.py,incremental.py,nyc311.py}
 │   ├── io_managers/{__init__.py,parquet.py}
+│   ├── storage/{__init__.py,checkpoints.py,incremental.py,observations.py,silver.py}
 │   ├── resources/{__init__.py,socrata.py}
 │   └── defs/
 │       ├── __init__.py
@@ -108,10 +128,18 @@ urbanpulse-311/
 │   ├── __init__.py
 │   ├── conftest.py
 │   ├── fixtures/{socrata_metadata.json,socrata_sample.json,bronze_pages.json}
+│   ├── test_backfill.py
 │   ├── test_bronze_asset.py
 │   ├── test_bronze_contract.py
+│   ├── test_checkpoints.py
 │   ├── test_definitions.py
+│   ├── test_incremental.py
+│   ├── test_incremental_publication.py
+│   ├── test_immutable_io.py
+│   ├── test_silver.py
+│   ├── test_manifest.py
 │   ├── test_observation.py
+│   ├── test_observation_store.py
 │   ├── test_pagination.py
 │   ├── test_partition_recovery.py
 │   ├── test_partitions.py
@@ -129,9 +157,10 @@ urbanpulse-311/
 - The CLI and webserver belong to the development dependency group. Dagster, HTTPX and PyArrow are direct runtime dependencies. pytest is in the development group.
 - The launcher uses `$HOME\urbanpulse_runtime\dagster_home` outside the OneDrive repository. The empty YAML mapping selects Dagster defaults. SQLite stores run records, event history and automation state. Git excludes local runtime state, common credential files, logs, databases and downloaded datasets. Keep runtime data outside Git and OneDrive. Small synthetic fixtures belong under `tests/fixtures/`.
 
-- `BronzeParquetIOManager` uses a local daily lock, full readback and atomic replacement. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
+- `BronzeParquetIOManager` uses a local daily lock, full readback and atomic pointer publication. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
-**Planned** — DuckDB for analytical data, dbt Core for transformations, PostgreSQL in a later phase, and GitHub Actions for CI. None has a project implementation yet.
+- DuckDB 1.5.6 holds Silver current rows and processing receipts in a single transaction per observation. See [Phase 4.6](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state).
+- Phase 7 retains dbt Core and analytical modeling. PostgreSQL and CI remain future work.
 
 - The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
@@ -139,16 +168,104 @@ urbanpulse-311/
 
 | Registered type | Count |
 | --- | ---: |
-| Assets | 2 |
+| Assets | 4 |
 | Asset checks | 0 |
 | Jobs | 0 |
 | Schedules | 0 |
 | Sensors | 0 |
 | Resources | 2 |
 
+`nyc311_bronze_incremental` is an unpartitioned Bronze asset with profile lineage and the nyc311_api pool. It publishes separate incremental observations. Silver depends on both Bronze assets and applies pending observations in daily then incremental order.
+
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 4.8.8 (2026-12-22).** 113 targeted offline tests passed in 63.82 seconds on the working tree at baseline `d8e840f`. Six new cases damaged the latest manifest, latest Parquet or an earlier checkpoint entry with metadata skipping enabled and disabled. Forced scans stopped before HTTP without advancing progress or adding publication files. Dagster validated YAML and loaded definitions with the existing backfill policy beta warning. The full-suite result below predates this fix. No live validation.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_incremental_publication.py tests/test_incremental.py tests/test_checkpoints.py tests/test_silver.py tests/test_definitions.py tests/test_socrata_resource.py tests/test_observation_store.py --tb=short --show-capture=no -x
+if ($LASTEXITCODE) {exit 1}
+uv run --offline --no-sync dg check defs
+```
+
+**Phase 4.8.7 final offline review (2026-12-22).** The working tree on feature/nyc311-incremental-ingestion at baseline `d8e840f` passed 297 tests in 226.28 seconds. Six deprecation warnings came from Dagster's internal use of AssetSelection.sources during native backfill tests. Dagster also warned that backfill_policy is in beta. The lockfile, TOML, component YAML and definition loading passed. The registry listed four assets and two resources.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q --tb=short --show-capture=no
+uv lock --offline --check
+uv run --offline --no-sync dg check toml
+uv run --offline --no-sync dg check yaml
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
+
+Compared the working tree with local main at `62dbe91`. The 38 changed paths include the DuckDB dependency and lockfile. No tracked ignored files, runtime data paths or matches for the credential patterns checked were found. No live NYC requests or live database upgrades were performed for this review. Earlier Phase 4.7 trials do not validate the new cutoff or migration against the live runtime.
+
+**Phase 4.8.6 (2026-12-22).** On feature/nyc311-incremental-ingestion at baseline d8e840f, all 107 targeted tests passed in 59.22 seconds. Dagster validated component YAML and loaded definitions with the existing backfill policy beta warning.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_incremental_publication.py tests/test_incremental.py tests/test_checkpoints.py tests/test_silver.py tests/test_definitions.py tests/test_socrata_resource.py tests/test_observation_store.py --tb=short --show-capture=no -x
+if ($LASTEXITCODE) {exit 1}
+uv run --offline --no-sync dg check defs
+```
+
+Verified both daily promotion orders, pinned reads, retention of an omitted key, receipt replay, the original cutoff after an interrupted commit, and catch-up from an older DuckDB copy. An offline comparison detected an extra receipt against older SQLite. Operators must still perform that check before resuming writes. No live API calls, runtime restores or full-suite run in this milestone.
+
+Phase 4.8.5 (2026-12-22) reviewed the local observation store, Silver asset, merge rules and existing test cases on feature/nyc311-incremental-ingestion at baseline d8e840f. Silver discovers one promoted daily ID per date. Superseded files remain readable by ID. An existing row absent from the next snapshot survives, so a rebuild from current pointers can differ. See [selection examples and proposed tests](docs/incremental-ingestion-design.md#485-daily-versions-and-observation-history). Documentation only. No runtime tests rerun or live data accessed.
+
+Phase 4.8.4 (2026-12-22) reviewed local changes on feature/nyc311-incremental-ingestion at baseline d8e840f against publication, checkpoint and receipt code and existing offline test cases. Follow the [recovery matrix](docs/incremental-ingestion-design.md#484-recovery-matrix) before restarting after a restore. Stop if Silver has incremental receipts absent from SQLite. Documentation only. No tests rerun, live data access or mixed-time restore drill. The proposed drill remains outstanding.
+
+Phase 4.8.3 (2026-12-22) passed 77 offline tests with `uv run --locked --offline pytest -q tests/test_incremental_publication.py tests/test_incremental.py tests/test_checkpoints.py tests/test_silver.py tests/test_definitions.py tests/test_socrata_resource.py`. `uv run --offline --no-sync dg check defs` passed with the existing backfill policy beta warning. Verified fixed query bounds, exclusion at the cutoff, pending recovery, mixed legacy/v2 ledger reads and changed-cutoff rejection. The [upgrade procedure](docs/partitions-backfills.md#manual-incremental-bronze) requires no new launch setting. The first incremental writer upgrades the project ledger. Live migration and NYC query behavior remain untested. A bounded query cannot guarantee snapshot consistency or complete CDC.
+
+Phase 4.8.2 (2026-12-22) passed 11 offline tests with `uv run --locked --offline pytest -q tests/test_incremental_publication.py tests/test_definitions.py`. `uv run --offline --no-sync dg check defs` passed with the existing backfill policy beta warning. Mocked runs verified same-marker scans by default, explicit skips, force refresh, expiry, marker changes and pending recovery. No live probe. Reload the code location and materialize normally to scan the overlap. Only set `allow_publication_skip: true` to accept possible detection delays. Repeated nonempty scans can publish duplicate candidates.
+
+Phase 4.8.1 on branch baseline `d8e840f` passed 17 offline Silver and definition tests and `dg check defs` (backfill policy beta warning). Tests covered rollback, durable reports across reopen, retries, reporting failure and Dagster failure metadata. No live database validation in this step.
+
+Inspect [open conflicts](docs/incremental-ingestion-design.md#481-silver-conflict-recovery) before retrying Silver. If reporting failed, restore database write access and retry. Source timezone, publication marker reliability, changes arriving outside the overlap and deletion coverage remain unconfirmed.
+
+**Phase 4 review, December 22.** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 287 tests in 196.51 seconds with six Dagster deprecation warnings. `uv run --offline --no-sync dg check defs` validated all component YAML and definitions with the existing backfill policy beta warning. Live cross-publication business changes are deferred to Phase 12.
+
+**December 22 publication check before Phase 4.8.2.** The incremental asset checks the last verified publication before fetching pages. A matching marker, schema and overlap allow a skip for 24 hours. See [current run controls](docs/partitions-backfills.md#manual-incremental-bronze). All 46 targeted offline tests passed across incremental extraction, publication, checkpoints, Silver and definitions. dg check defs passed with the existing beta warning. Verified local marker 1797906738 and reloaded Dagster. Live skip validation remains pending.
+
+**December 22 incremental defaults.** The initial scan defaults to midnight UTC 14 days before launch. Subsequent scans use the floor stored in SQLite. After 13 targeted offline tests passed, dg check defs loaded the definitions and the reloaded UI reported all incremental fields optional. No live scan was launched.
+
+**December 22 storage simplification.** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 284 current tests with six existing deprecation warnings. Retired tests covered the removed writer and migration utility. `uv run --offline --no-sync dg check defs` passed with the existing beta warning. After reload the running UI exposed only data_root for the Bronze IO manager.
+
+**Development cleanup (2026-12-21).** Removed 908 obsolete files from the original baseline archive and the isolated validation runtime, plus empty legacy folders. SHA-256 checks confirmed that the main incremental Parquet, manifest, SQLite checkpoint and Silver DuckDB remained unchanged. Dagster history was retained.
+
+**[Fresh main runtime](docs/partitions-backfills.md#incremental-only-development-reset) (2026-12-21).** After archiving the original daily data and DuckDB, a live combined incremental Bronze and Silver launch inserted 203,023 distinct requests. The single receipt, source fields, timestamps and hashes matched before and after a Silver-only replay. A separate synthetic in-memory test changed 1001 to Closed and rejected a stale version. Existing-key live changes remain unverified.
+
+**[Phase 4.7 live validation](docs/incremental-ingestion-design.md#47-live-incremental-validation) (2026-12-21).** `dg launch` ran profile, baseline Silver, two combined incremental and Silver scans and a Silver-only replay against isolated data. The initial scan matched NYC's 203,023 records. Silver added 18,501 older keys, reaching 1,009,305 unique requests. The 123,597-row overlap and Silver-only replay left business state unchanged. Before the subsequent reset, main Silver held 990,804 rows without an incremental checkpoint. No live update to an existing key was observed.
+
+**Phase 4.6 integration (2026-12-21).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 320 tests in 223.07 seconds with six existing Dagster deprecation warnings. `uv run --offline --no-sync dg check defs` passed with the existing beta warning. A separate `uv run --locked --offline pytest -q tests/test_silver.py --tb=short --show-capture=no` passed 13 tests, including the combined Dagster run added after full-suite collection. Synthetic tests covered late history, ordered updates, uncommitted observations, manifest/ledger mismatch, recovery and receipt skips. No live API or live data changes. Measure Silver memory on larger observations in approved live validation.
+
+**Phase 4.5 (2026-12-21).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 316 tests in 208.80 seconds with six existing Dagster deprecation warnings. Six new cases exercise mocked materialization and empty follow-up, failure before and after SQLite commit, pending file corruption, interruption before rename and failed staging. `uv run --offline --no-sync dg check defs` validated YAML and loaded definitions with the existing beta warning. No live incremental run. A hard process termination can leave a stale lock requiring inspection.
+
+**Phase 4.4 (2026-12-21).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 310 tests in 202.44 seconds with six Dagster AssetSelection.sources deprecation warnings. The 17 new mocked cases cover tied timestamps, short and empty pages, overlap, invalid records, retries, deadline, budget limits and publication changes. `uv run --offline --no-sync dg check defs` passed with the existing backfill_policy beta warning. No live API calls, data resets or live watermark writes. Live API ordering and visibility remain unverified.
+
+**Phase 4.3 (2026-12-21).** `uv run --locked --offline pytest -q tests/test_checkpoints.py --tb=short` passed six tests covering UTC validation, restart, overlap, stale writers, replay, rollback and backup restoration. `uv run --offline --no-sync dg check defs` passed with the existing backfill_policy beta warning. No live extraction or publisher integration.
+
+**[Live bootstrap](docs/partitions-backfills.md#live-90-day-validation) (2026-12-21 UTC).** Backfill `waupkvcf` succeeded for September 22 through December 20, 2026. All 90 Bronze runs and one Silver run passed. Read-only verification matched 990,804 rows and 90 receipts with zero pending observations. December 20 had only 801 rows through 02:46:13. Source completeness remains unverified. No incremental coverage was claimed.
+
+**Backfill orchestration (2026-12-20 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 287 tests in 190.76 seconds. The 12 new tests include native scheduling against a temporary instance. Two synthetic November days triggered Silver once. A failed day blocked it. Key 1001 retained Closed and key 1002 was inserted. Offline previews selected September 22 through December 20, 2026 and November 1 through 30, 2025. No live data was extracted. GraphQL schema validation and mocked submission passed. Dagster internals emitted six AssetSelection.sources deprecation warnings. Offline dg check defs passed with the existing beta warning.
+
+**Silver (2026-12-20 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 275 tests in 163.22 seconds. Eight new Silver tests cover daily loading, synthetic update batches, replay, stale versions, conflict rejection, failed receipt rollback and corrupted input. Offline `dg check defs` and `dg list defs --json` validated YAML and listed three assets with the existing beta backfill warning. Temporary DuckDB files only.
+
+
+
+**Phase 4.2.2 (2026-12-20 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 237 tests in 121.10 seconds. `uv run --offline --no-sync dg check defs` validated component YAML and loaded definitions with the existing beta warning. Temporary-root tests exercised interrupted writes, recovery, locking, conflicts and corruption. Hard power loss and live cutover remain untested.
+
+**Phase 4.2.1 (2026-12-20 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 210 tests in 114.60 seconds. `uv run --offline --no-sync dg check defs` validated component YAML and loaded all definitions with the existing backfill policy beta warning. Synthetic in-memory checks only for the new contract. No runtime migration or source reads.
+
+**Phase 4.1 INSERT probe (2026-12-20 Pacific).** Direct API checks for December 20-21 UTC platform creations found no null or equal update times. The newest 180 sampled rows showed the same 84.003-second gap. Marker 1797820339 stayed stable. Initial insert values remain unknown.
+
+**Phase 4.1 live (2026-12-20 Pacific).** One metadata request returned marker 1797820339 again. Deferred the comparison queries. Profile passed. Backfill `rbnknqjn` added 156,654 rows without replacement. Local checks verified 21 payloads, 233,042 distinct keys and one marker. Live worker peaks remain unverified.
+
+**Phase 4.1 offline (2026-12-20 Pacific).** Read-only PyArrow comparison of ten files and local Bronze event history found 21,168 shared keys across two publication markers on December 11–12. No tracked fields changed. Timestamp sensitivity remains unknown. No new API probes or pipeline tests.
 
 **Phase 3.8 (2026-12-20 Pacific).** Offline lock check passed. All 148 tests passed in 119.81 seconds. `dg check toml`, `dg check yaml`, `dg check defs` and `dg list defs --json` succeeded. Dagster warns that `backfill_policy` is beta. Rechecked seven Parquet outputs against local event history and verified two recovery copies without new API calls.
 
@@ -212,6 +329,8 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 9. Known issues and technical debt
 
+- Fresh incremental scans verify the ledger chain and latest committed files. Older files and mixed-time backups still require separate integrity checks.
+
 - Dagster 1.13.35 flags the explicit asset `backfill_policy` parameter as beta. Recheck the one-day policy on upgrade. Pool enforcement depends on using the configured instance.
 
 - Full Parquet verification requires another decoded table. Hard stops may leave locks or temporary files. File replacement and Dagster event recording are separate. Check run lineage after interruptions.
@@ -224,19 +343,20 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 10. Pending tasks
 
-- Compare successive publications for field changes, timestamps and deletions. Confirm the source timezone.
+- Phase 12 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
 - Add repeatable tests for startup and persistence. Investigate Windows compute log capture and clean shutdown.
-- Investigate 37 closures before creation across the seven days without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
+- Investigate 363 closures before creation across 21 days, including 194 on November 30, without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Obtain separate approval before pushing the Phase 3 branch.
-2. Keep incremental extraction provisional pending cross-publication validation.
+1. Review the Phase 4.8 hardening changes with the mentor. Keep mixed-time restore checks manual.
+2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-- `feature/nyc311-partitions-backfills` branches from `75f2d38`, the [Phase 2B PR #4](https://github.com/raobhaskara/urbanpulse-311/pull/4) merge. The Phase 3 documentation commit completes the local series. See `git log -3 --oneline` for commit IDs.
+- Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
+- The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
 
 ## 13. Last updated date
 
-2026-12-20 (America/Los_Angeles).
+2026-12-22 (America/Los_Angeles).

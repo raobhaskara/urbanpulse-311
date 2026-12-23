@@ -1,0 +1,1 @@
+"""Local immutable observation storage."""
