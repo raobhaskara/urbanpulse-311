@@ -27,6 +27,17 @@ def _digest(path: Path) -> str:
         return file_digest(stream, "sha256").hexdigest()
 
 
+def _scan_end(doc: dict) -> datetime | None:
+    if doc["manifest_version"] == 1 and "end_utc" not in doc:
+        return None
+    if doc["manifest_version"] != 2 or not isinstance(doc.get("end_utc"), str):
+        raise ContractError("Invalid incremental manifest version or cutoff")
+    end = datetime.fromisoformat(doc["end_utc"])
+    if end.utcoffset() != timedelta(0) or datetime.fromisoformat(doc["source_max"]) >= end:
+        raise ContractError("Invalid incremental upper bound")
+    return end
+
+
 def _verify(directory: Path, digest: str, oid: str) -> dict:
     if {item.name for item in _ordinary(directory).iterdir()} != {PART, "manifest.json"}:
         raise ContractError("Incomplete incremental observation")
@@ -34,9 +45,10 @@ def _verify(directory: Path, digest: str, oid: str) -> dict:
     if _digest(manifest) != digest:
         raise ContractError("Incremental manifest checksum mismatch")
     doc = _record(manifest)
+    _scan_end(doc)
     part = directory / PART
     if (doc["observation_id"] != oid or doc["dataset_id"] != DATASET_ID
-            or doc["mode"] != "incremental" or doc["manifest_version"] != 1
+            or doc["mode"] != "incremental"
             or doc["contract_version"] != VERSION or _digest(part) != doc["part_sha256"]
             or part.stat().st_size != doc["file_bytes"]):
         raise ContractError("Invalid incremental identity or Parquet checksum")
@@ -62,7 +74,7 @@ def _verified_manifest(store: ObservationStore, commit: CommittedUpdate) -> dict
         "previous": scan.watermark.isoformat() if scan.watermark else None,
         "source_max": commit.source_max.isoformat(),
     }
-    if any(doc.get(key) != value for key, value in expected.items()):
+    if _scan_end(doc) != commit.end or any(doc.get(key) != value for key, value in expected.items()):
         raise ContractError("Incremental manifest and checkpoint disagree")
     return doc
 
@@ -72,14 +84,16 @@ def read_committed(store: ObservationStore, commit: CommittedUpdate) -> pa.Table
     return pq.read_table(store._path("incremental", commit.observation_id, PART), partitioning=None)
 
 
-def _recent_publication(store: ObservationStore, scan: Scan) -> tuple[int, str] | None:
-    """Allow a metadata-only check for up to one day after a verified publication."""
-    if not scan.generation:
-        return None
+def _verify_latest(store: ObservationStore, scan: Scan) -> dict | None:
+    """Validate the ledger and latest publication before any fresh source read."""
     commits = committed_updates(store)
     if len(commits) != scan.generation:
         raise ContractError("Incremental checkpoint changed during planning")
-    doc = _verified_manifest(store, commits[-1])
+    return _verified_manifest(store, commits[-1]) if commits else None
+
+
+def _recent_publication(doc: dict, scan: Scan) -> tuple[int, str] | None:
+    """Only verified publications qualify for the optional metadata-only check."""
     age = datetime.now(UTC) - datetime.fromisoformat(doc["ingested_at_utc"])
     if timedelta(0) <= age < timedelta(days=1) and doc["lookback_minutes"] == scan.lookback_minutes:
         return doc["publication"], doc["schema_report"]["fingerprint"]
@@ -108,7 +122,8 @@ def _finish(folder: Path, checkpoints: Checkpoints, recovered: bool) -> dict:
         raise ContractError("Recovery plan mismatch")
     # The current launch may have a different overlap. Replay the original plan.
     original = Checkpoints(checkpoints.path.parent.parent, scan.floor, scan.lookback_minutes)
-    original.commit_verified(scan, UUID(oid), digest, datetime.fromisoformat(doc["source_max"]))
+    original.commit_verified(scan, UUID(oid), digest, datetime.fromisoformat(doc["source_max"]),
+                             end=_scan_end(doc))
     watermark = original.plan().watermark
     pending.unlink()
     return {**doc, "manifest_sha256": digest, "recovered": recovered,
@@ -118,7 +133,7 @@ def _finish(folder: Path, checkpoints: Checkpoints, recovered: bool) -> dict:
 def publish_updates(
     store: ObservationStore, resource: SocrataResource, run_id: str, floor: datetime | None,
     *, lookback_minutes: int = 60, page_size: int = 1000, deadline_seconds: float = 300,
-    force_refresh: bool = False,
+    allow_publication_skip: bool = False, force_refresh: bool = False,
 ) -> dict:
     """Recover a pending operation or publish one scan. Only the ledger authorizes consumption."""
     oid = _id(run_id)
@@ -130,7 +145,11 @@ def publish_updates(
         if pending.exists():
             return _finish(folder, checkpoints, True)
         scan = checkpoints.plan()
-        recent = None if force_refresh else _recent_publication(store, scan)
+        end = datetime.now(UTC).replace(microsecond=0)
+        latest = _verify_latest(store, scan)
+        recent = None
+        if latest is not None and allow_publication_skip and not force_refresh:
+            recent = _recent_publication(latest, scan)
         dest = _ordinary(folder / oid)
         ready = _ordinary(folder / (oid + ".ready"))
         if dest.exists() or ready.exists():
@@ -141,7 +160,7 @@ def publish_updates(
             with part.open("xb") as stream:
                 with pq.ParquetWriter(stream, PROJECTION, compression="zstd") as writer:
                     result = extract_updates(
-                        resource, scan, writer.write_batch, page_size=page_size,
+                        resource, scan, writer.write_batch, end=end, page_size=page_size,
                         deadline_seconds=deadline_seconds, recent_publication=recent,
                     )
                 stream.flush()
@@ -149,14 +168,14 @@ def publish_updates(
             previous = scan.watermark.isoformat() if scan.watermark else None
             metrics = {
                 **asdict(result), "source_max": result.source_max.isoformat() if result.source_max else None,
-                "start": scan.start.isoformat(), "floor": scan.floor.isoformat(),
+                "start": scan.start.isoformat(), "end_utc": end.isoformat(), "floor": scan.floor.isoformat(),
                 "generation": scan.generation, "previous": previous,
                 "lookback_minutes": scan.lookback_minutes, "page_size": page_size,
             }
             if result.source_max is None:
                 return {**metrics, "watermark": previous, "recovered": False}
             doc = {
-                **metrics, "manifest_version": 1, "contract_version": VERSION,
+                **metrics, "manifest_version": 2, "contract_version": VERSION,
                 "dataset_id": DATASET_ID, "mode": "incremental", "observation_id": oid,
                 "ingested_at_utc": datetime.now(UTC).isoformat(),
                 "file_bytes": part.stat().st_size, "part_sha256": _digest(part),

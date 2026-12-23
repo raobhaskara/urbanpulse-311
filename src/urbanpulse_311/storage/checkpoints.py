@@ -39,6 +39,15 @@ class CommittedUpdate:
     manifest_sha256: str
     scan: Scan
     source_max: datetime
+    end: datetime | None = None
+
+
+def _bounded_schema(db: sqlite3.Connection) -> bool:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    columns = [row[1] for row in db.execute("PRAGMA table_info(incremental_commits)")]
+    if version not in (0, 1, 2) or ("end_utc" in columns) != (version == 2):
+        raise ContractError("Unsupported incremental checkpoint schema")
+    return version == 2
 
 
 def committed_updates(store: ObservationStore) -> list[CommittedUpdate]:
@@ -51,16 +60,20 @@ def committed_updates(store: ObservationStore) -> list[CommittedUpdate]:
     if not path.exists():
         return []
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        rows = db.execute("""
+        end_column = "end_utc" if _bounded_schema(db) else "NULL"
+        rows = db.execute(f"""
             SELECT generation, observation_id, manifest_sha256, floor, start_utc,
-                   lookback_minutes, source_max, watermark
+                   lookback_minutes, source_max, watermark, {end_column}
             FROM incremental_commits ORDER BY generation
         """).fetchall()
     commits: list[CommittedUpdate] = []
     watermark = None
-    for generation, oid, digest, floor, start, overlap, maximum, saved in rows:
+    for generation, oid, digest, floor, start, overlap, maximum, saved, cutoff in rows:
         scan = Scan(datetime.fromisoformat(floor), len(commits), watermark, overlap)
         observed = datetime.fromisoformat(maximum)
+        end = datetime.fromisoformat(cutoff) if cutoff is not None else None
+        if end is not None and (_utc(end) != cutoff or observed >= end):
+            raise ContractError("Invalid checkpoint upper bound")
         if (generation != scan.generation + 1 or _utc(scan.floor) != floor
                 or (commits and scan.floor != commits[0].scan.floor)
                 or type(overlap) is not int or overlap < 0 or _utc(scan.start) != start
@@ -69,7 +82,7 @@ def committed_updates(store: ObservationStore) -> list[CommittedUpdate]:
         watermark = max(observed, watermark or scan.floor)
         if _utc(watermark) != saved:
             raise ContractError("Invalid saved watermark")
-        commits.append(CommittedUpdate(oid, digest, scan, observed))
+        commits.append(CommittedUpdate(oid, digest, scan, observed, end))
     return commits
 
 
@@ -104,6 +117,7 @@ class Checkpoints:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS incremental_commits (
                 generation INTEGER PRIMARY KEY,
                 observation_id TEXT UNIQUE NOT NULL,
@@ -114,6 +128,9 @@ class Checkpoints:
                 source_max TEXT NOT NULL,
                 watermark TEXT NOT NULL
             )""")
+            if not _bounded_schema(db):
+                db.execute("ALTER TABLE incremental_commits ADD COLUMN end_utc TEXT")
+                db.execute("PRAGMA user_version=2")
             yield db
 
     def _latest(self, db: sqlite3.Connection) -> Scan:
@@ -134,7 +151,8 @@ class Checkpoints:
             return self._latest(db)
 
     def commit_verified(
-        self, scan: Scan, observation_id: UUID, manifest_sha256: str, source_max: datetime
+        self, scan: Scan, observation_id: UUID, manifest_sha256: str, source_max: datetime,
+        *, end: datetime | None = None,
     ) -> None:
         """Caller verifies a complete nonempty incremental publication before this call.
 
@@ -146,15 +164,17 @@ class Checkpoints:
         if not re.fullmatch("[0-9a-f]{64}", manifest_sha256):
             raise ContractError("Invalid manifest digest")
         maximum = _utc(source_max)
+        cutoff = _utc(end) if end is not None else None
+        if end is not None and source_max >= end:
+            raise ContractError("Maximum outside scan upper bound")
         if source_max < scan.start:
             raise ContractError("Maximum precedes scan start")
         values = (
             scan.generation + 1, str(observation_id), manifest_sha256, _utc(scan.floor),
             _utc(scan.start), scan.lookback_minutes, maximum,
-            _utc(max(source_max, scan.watermark or scan.floor)),
+            _utc(max(source_max, scan.watermark or scan.floor)), cutoff,
         )
         with self._connection() as db:
-            db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
                 "SELECT * FROM incremental_commits WHERE observation_id = ?",
                 (str(observation_id),),
@@ -163,4 +183,4 @@ class Checkpoints:
                 return
             if previous or scan != self._latest(db):
                 raise ContractError("Conflicting publication or stale checkpoint")
-            db.execute("INSERT INTO incremental_commits VALUES (?,?,?,?,?,?,?,?)", values)
+            db.execute("INSERT INTO incremental_commits VALUES (?,?,?,?,?,?,?,?,?)", values)

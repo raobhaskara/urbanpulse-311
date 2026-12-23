@@ -28,7 +28,7 @@ def run(api, responses, stage=None, plan=PLAN, **kwargs):
         for value in responses
     ]
     with SocrataResource().process_config_and_initialize_cm() as resource:
-        return extract_updates(resource, plan, stage or Mock(), **kwargs)
+        return extract_updates(resource, plan, stage or Mock(), end=HIGH + timedelta(hours=1), **kwargs)
 
 
 def test_ties_short_pages_retry_and_terminal_empty(api, published):
@@ -42,7 +42,7 @@ def test_ties_short_pages_retry_and_terminal_empty(api, published):
     assert batches[-1].to_pylist()[0][":updated_at"] == latest
     assert batches[0].to_pylist()[0]["unique_key"] == "001"
     queries = [call.args[0].url.params for call in api.call_args_list[1:-1]]
-    assert queries[0]["$where"] == f":updated_at >= '{STAMP}'"
+    assert queries[0]["$where"] == f":updated_at >= '{STAMP}' AND :updated_at < '2026-12-20T11:00:00Z'"
     assert queries[1] == queries[2]
     assert "unique_key > '002'" in queries[1]["$where"]
     assert "unique_key > '003'" in queries[3]["$where"]
@@ -50,7 +50,8 @@ def test_ties_short_pages_retry_and_terminal_empty(api, published):
     for query in queries:
         assert query["$order"] == ":updated_at ASC, unique_key ASC"
         assert query["$limit"] == "2"
-        assert "created_date" not in query["$where"] and "<" not in query["$where"]
+        assert "created_date" not in query["$where"]
+        assert ":updated_at < '2026-12-20T11:00:00Z'" in query["$where"]
 
 
 def test_empty_first_scan(api, published):
@@ -58,11 +59,14 @@ def test_empty_first_scan(api, published):
     result = run(api, [published, [], published], sink, Scan(FLOOR, 0, None, 60))
     assert result.source_max is None and result.rows == result.data_pages == 0
     sink.assert_not_called()
-    assert api.call_args_list[1].args[0].url.params["$where"] == ":updated_at >= '2026-12-15T00:00:00Z'"
+    assert api.call_args_list[1].args[0].url.params["$where"] == (
+        ":updated_at >= '2026-12-15T00:00:00Z' AND :updated_at < '2026-12-20T11:00:00Z'"
+    )
 
 
 @pytest.mark.parametrize("bad", [
-    row("001"), row("000"), row("001", "2026-12-20T11:00:00Z"),
+    row("002", "2026-12-20T11:00:00Z"), row("002", "2026-12-20T11:00:01Z"),
+    row("001"), row("000"), row("001", "2026-12-20T10:30:00Z"),
     row("002", "2026-12-20T08:59:59Z"), row("002", "2026-12-20T10:00:00"),
     row("002", "2026-12-20T10:00:00.1234567Z"), row(""), dict(row("002"), status=42),
 ])

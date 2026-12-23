@@ -3,7 +3,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from time import monotonic
 
 import pyarrow as pa
@@ -35,7 +35,7 @@ class UpdateScanResult:
 
 def extract_updates(
     resource: SocrataResource, scan: Scan, stage: Callable[[pa.RecordBatch], None],
-    *, page_size: int = 1000, deadline_seconds: float = 300,
+    *, end: datetime, page_size: int = 1000, deadline_seconds: float = 300,
     recent_publication: tuple[int, str] | None = None,
     max_pages: int = 1000, max_rows: int = 1_000_000, max_bytes: int = 512 * 1024**2,
 ) -> UpdateScanResult:
@@ -50,6 +50,8 @@ def extract_updates(
         raise ValueError("Expected page size up to 1000")
     budget = ReadBudget(deadline_seconds)
     start = scan.start
+    if end.utcoffset() != timedelta(0) or end <= start:
+        raise ContractError("Invalid incremental scan window")
     marker, report = source_snapshot(resource, budget)
     if recent_publication == (marker, report.fingerprint):
         budget.remaining()
@@ -62,7 +64,7 @@ def extract_updates(
     pages = size = ties = 0
     while True:
         rows = resource.get_update_page(
-            DATASET_ID, start, SOURCE_FIELDS, cursor=cursor, limit=page_size,
+            DATASET_ID, start, end, SOURCE_FIELDS, cursor=cursor, limit=page_size,
             page=pages + 1, budget=budget,
         )
         if not rows:
@@ -78,7 +80,7 @@ def extract_updates(
             if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00)", raw):
                 raise ContractError("Unsupported update timestamp precision or format")
             instant, key = datetime.fromisoformat(raw), row[PRIMARY_KEY]
-            if instant < start or (cursor is not None and (instant, key) <= cursor):
+            if not start <= instant < end or (cursor is not None and (instant, key) <= cursor):
                 raise ContractError("Update cursor outside scan or failed to advance")
             if key in seen:
                 raise ContractError("Repeated unique_key during update scan")

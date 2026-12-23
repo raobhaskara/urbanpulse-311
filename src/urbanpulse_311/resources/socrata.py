@@ -184,12 +184,13 @@ class SocrataResource(dg.ConfigurableResource):
         )
 
     def get_update_page(
-        self, dataset_id: str, start: datetime, fields: tuple[str, ...],
+        self, dataset_id: str, start: datetime, end: datetime, fields: tuple[str, ...],
         *, cursor: tuple[datetime, str] | None, limit: int, page: int, budget: ReadBudget,
     ) -> list[dict[str, Any]]:
-        if start.utcoffset() != timedelta(0):
-            raise ValueError("Expected UTC update start")
+        if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0) or end <= start:
+            raise ValueError("Expected increasing UTC update bounds")
         where = f":updated_at >= '{start.isoformat().replace('+00:00', 'Z')}'"
+        where += f" AND :updated_at < '{end.isoformat().replace('+00:00', 'Z')}'"
         return self._ordered_page(
             dataset_id, fields, where, ":updated_at", start, cursor, limit, page, budget,
         )

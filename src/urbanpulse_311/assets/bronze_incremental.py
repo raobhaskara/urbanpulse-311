@@ -16,6 +16,7 @@ class IncrementalConfig(dg.Config):
     lookback_minutes: int = 60
     page_size: int = 1000
     deadline_seconds: float = 600
+    allow_publication_skip: bool = False
     force_refresh: bool = False
 
 
@@ -37,7 +38,7 @@ def nyc311_bronze_incremental(
         manager.observation_store(), context.resources.socrata, context.run.run_id,
         datetime.fromisoformat(floor) if floor else None, lookback_minutes=config.lookback_minutes,
         page_size=config.page_size, deadline_seconds=config.deadline_seconds,
-        force_refresh=config.force_refresh,
+        allow_publication_skip=config.allow_publication_skip, force_refresh=config.force_refresh,
     )
     if result["recovered"]:
         status = "recovered"
