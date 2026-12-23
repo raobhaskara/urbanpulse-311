@@ -91,23 +91,42 @@ the bronze group. This unpartitioned asset makes live NYC requests.
 Click Materialize. The first scan uses midnight UTC 14 days before the current UTC date,
 1,000 rows per page and a 600-second scan deadline. Further scans start
 60 minutes before the saved maximum, clamped to the initial floor.
+Each scan fixes an exclusive UTC end at launch, rounded down to the second.
+For example, with a 10:00 watermark and an 11:30 launch, the default window
+is [09:00, 11:30) UTC. A maximum of 11:12 advances the watermark to 11:12.
+The next scan starts at 10:12 and can retrieve rows stamped exactly 11:30.
+Check end_utc in Dagster metadata. No additional launch setting is needed.
+
+Before upgrading, stop old writers and back up the project checkpoint
+with its Bronze files. The first incremental writer upgrades SQLite to v2
+automatically. Avoid running older writers against the upgraded ledger.
+Recovery uses the original manifest cutoff, including legacy unbounded runs.
+
 Set NYC311_INCREMENTAL_FLOOR_UTC during setup to override the project
 default. Keep the same floor once SQLite records the first batch.
 
-When the newest verified commit is under 24 hours old and the dataset
+By default each fresh run scans the overlap even if rowsUpdatedAt matches.
+Repeated scans can publish the same keys again and increase API and disk usage.
+Pending recovery still runs first. The optional skip can delay detection if
+the marker fails to reflect a source change. `force_refresh: true` overrides
+only the optional skip. Every fresh scan checks the ledger chain and latest
+committed manifest and Parquet file before contacting NYC. If validation
+fails, follow the recovery matrix below. No launch setting bypasses these checks.
+
+With skipping enabled, when the newest verified commit is under 24 hours old and the dataset
 marker, schema fingerprint and overlap match, the asset reports
 `status=skipped` with zero data pages. Dagster still records a successful
 materialization. Silver can process earlier pending observations.
 The next launch after 24 hours repeats the overlap scan. Skips and empty
 scans keep the previous checkpoint and create no published observation.
 
-To force an immediate overlap scan, use this optional run configuration.
+To opt into the metadata-only check for a run, use this configuration.
 
 ```yaml
 ops:
   nyc311_bronze_incremental:
     config:
-      force_refresh: true
+      allow_publication_skip: true
 ```
 
 A nonempty scan publishes one manifest and one Parquet file under
@@ -115,9 +134,11 @@ A nonempty scan publishes one manifest and one Parquet file under
 `control/nyc311.sqlite` under the runtime data root. Check status in the
 materialization metadata. Empty means no checkpoint change. Recovered
 means an earlier pending observation was completed without a fresh scan.
-See [recovery details](incremental-ingestion-design.md#45-dagster-boundary).
+Use the [recovery matrix](incremental-ingestion-design.md#484-recovery-matrix) before retrying interrupted writes or restoring backups.
 
 ## Silver catch-up
+
+If Silver rejects a daily observation, inspect the [conflict report](incremental-ingestion-design.md#481-silver-conflict-recovery) before retrying. Earlier committed observations remain available.
 
 After reloading the code location, select only `nyc311_silver_requests_current`
 to apply existing observations without an API call. Ensure the local DuckDB
@@ -126,6 +147,12 @@ file is available to a single writer. Click Materialize with the defaults.
 For a separately approved live sync, select both `nyc311_bronze_incremental`
 and `nyc311_silver_requests_current`. Click Materialize selected. No creation-date selection is needed. Daily
 backfill runs can also pick up pending committed incremental observations.
+
+When you backfill a date twice before running Silver, only the latest
+promoted copy for that date is eligible. Earlier copies stay in Bronze.
+See [daily versions and observation history](incremental-ingestion-design.md#485-daily-versions-and-observation-history)
+for the effect on existing rows and rebuilds. Phase 4.8.6 verified both
+run orders offline with a key missing from the second copy.
 
 Silver checks promoted daily pointers first and committed SQLite generations
 second. At least one observation of either kind must exist. Incremental

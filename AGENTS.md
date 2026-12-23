@@ -50,7 +50,19 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 4 is functionally complete and awaiting mentor review. Phase 5 covers
+Phase 4.8.1 adds durable Silver conflict reports. Capture details before
+rollback, persist diagnostics separately and never issue a receipt for a
+failed observation. Phase 4.8.3 adds fixed UTC scan ends. Keep skipping opt-in.
+Phase 4.8.4 documents recovery in docs/incremental-ingestion-design.md.
+Reconcile Bronze, SQLite and Silver before resuming after a restore.
+Phase 4.8.6 tested isolated DuckDB catch-up and compared newer receipts
+with older SQLite offline. Keep the restore preflight manual.
+Phase 4.8.5 documents daily version selection. Keep Silver discovery
+limited to promoted daily pointers and committed incremental generations.
+Preserve superseded files for future history analysis.
+Phase 4.8.8 requires checkpoint-chain and latest publication validation
+before any fresh incremental API read. force_refresh overrides only the
+optional metadata skip. Preserve pending recovery first. Phase 5 covers
 jobs, schedules and sensors. Defer live cross-publication validation of
 business-field changes to Phase 12.
 Default the initial scan to midnight UTC 14 days before launch. Reuse the committed floor on subsequent runs. The old daily
@@ -84,7 +96,9 @@ The approved INSERT probe is complete. Null or equal platform timestamps
 are unsuitable for detecting new keys in this sample. A newer publication
 is needed to evaluate changes. Phase 4.3 SQLite checkpoint tested offline.
 Start at explicit UTC floor then reread 60 minutes from the source maximum,
-clamped to that floor. No upper timestamp filter. Page to empty under a
+clamped to that floor. Freeze one exclusive UTC end for every page and retry.
+Preserve legacy unbounded observations. Recover the original manifest end.
+Never use the end as W. Page to empty under a
 deadline. Commit only verified incremental publications. Empty scans and
 failures preserve W. Phase 4.4 extract_updates stages Arrow pages only.
 Discard staging on failure. Phase 4.5 registers nyc311_bronze_incremental.
@@ -92,7 +106,8 @@ Allow an optional UTC bootstrap floor override. Resolve pending.json before new 
 Only SQLite-committed incremental UUIDs are eligible for Silver. Verify
 the manifest and payload first. Live validation requires separate approval.
 Keep the historical and incremental publication paths separate.
-Recover pending publication first. Skip update pages only for a verified
+Recover pending publication first. Scan by default. Skip update pages
+only with allow_publication_skip=true and a verified
 matching marker, schema and overlap within 24 hours unless force_refresh
 is set. Preserve pending Silver processing on metadata-only runs.
 See docs/incremental-ingestion-design.md. Require separate approval for

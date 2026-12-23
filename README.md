@@ -4,7 +4,7 @@ UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by buildi
 
 The [active development runtime](docs/partitions-backfills.md#incremental-only-development-reset) started fresh with 203,023 incremental records. The old 90-day baseline and trial data were deleted.
 
-**Phase 4 · Incremental ingestion and Silver current state.** See [Silver processing](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state) for implementation details. The [live 90-day backfill](docs/partitions-backfills.md#live-90-day-validation) loaded 990,804 distinct requests into DuckDB. December 20, 2026 may have incomplete source coverage. The [incremental scan engine](docs/incremental-ingestion-design.md#44-source-driven-scan) is implemented for offline testing. The [incremental publisher](docs/partitions-backfills.md#manual-incremental-bronze) is registered. Silver consumes promoted daily observations and committed incremental updates. See [combined and Silver-only runs](docs/partitions-backfills.md#silver-catch-up). The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
+**Phase 4 · Incremental ingestion and Silver current state.** See [Silver processing](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state) for implementation details. The [live 90-day backfill](docs/partitions-backfills.md#live-90-day-validation) loaded 990,804 distinct requests into DuckDB. December 20, 2026 may have incomplete source coverage. The [incremental scan engine](docs/incremental-ingestion-design.md#44-source-driven-scan) uses a fixed exclusive UTC end on every page. Phase 4.8 changes have offline coverage. The earlier live trial predates these changes. The [incremental publisher](docs/partitions-backfills.md#manual-incremental-bronze) is registered. Silver consumes promoted daily observations and committed incremental updates. See [combined and Silver-only runs](docs/partitions-backfills.md#silver-catch-up). The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
 
 Preview the initial 90 completed New York days or a later historical month.
 Both previews are offline. The [backfill guide](docs/partitions-backfills.md#initial-90-days-and-later-months)
@@ -29,7 +29,7 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 
 ## Set up on Windows
 
-Incremental Bronze starts at midnight UTC 14 days before the first run date with a 60-minute overlap, 1,000 rows per page and a 600-second deadline. Click Materialize directly. For a different starting point, set `NYC311_INCREMENTAL_FLOOR_UTC` in `.env` before the first run.
+Incremental Bronze starts at midnight UTC 14 days before the first run date with a 60-minute overlap, 1,000 rows per page and a 600-second deadline. Review the [upgrade and recovery instructions](docs/partitions-backfills.md#manual-incremental-bronze) before the first run on an existing ledger. Click Materialize directly. Each fresh run scans the overlap by default. For a different starting point, set `NYC311_INCREMENTAL_FLOOR_UTC` in `.env` before the first run.
 
 Use PowerShell with Git, Python 3.12 and uv. The installation command below requires WinGet. If uv is already installed, skip the first command. See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/) for alternatives.
 
@@ -70,7 +70,7 @@ uv run dg check defs
 uv run dg list defs --json
 ```
 
-These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list three executable assets (`nyc311_source_profile` in `source_monitoring`, `nyc311_bronze_requests` in `bronze` and `nyc311_silver_requests_current` in `silver`) and two resources (`socrata` and `bronze_parquet`). The other four lists are empty.
+These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list four executable assets (`nyc311_source_profile` in `source_monitoring`, `nyc311_bronze_requests` and `nyc311_bronze_incremental` in `bronze` and `nyc311_silver_requests_current` in `silver`) and two resources (`socrata` and `bronze_parquet`).
 
 ## Test the Socrata resource
 

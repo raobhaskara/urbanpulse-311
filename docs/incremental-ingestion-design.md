@@ -1,8 +1,31 @@
 # NYC 311 incremental ingestion design
 
-December 21, 2026 Pacific | Dataset `erm2-nwe9`. Phase 4.3 SQLite checkpoint
-tested offline. Phases 4.4 and 4.5 implement extraction and incremental publication with synthetic validation.
+December 22, 2026 Pacific | Dataset `erm2-nwe9`. Phase 4.8 hardening
+has offline coverage. The Phase 4.7 live results predate these changes.
 The project owner reports mentor acceptance of Phase 3.
+
+## Phase 4.8 mentor review
+
+| Review question | Decision and evidence |
+|---|---|
+| What prevents silent overwrites? | [Conflict reporting](#481-silver-conflict-recovery) rolls back the observation and records conflicts separately. A crash between transactions can leave no report. |
+| Can an unchanged marker suppress reads? | [Publication skipping](#publication-check) requires explicit opt-in. Default scans may increase API usage and repeated Bronze observations. |
+| Where does a scan stop? | [Each fresh scan](#483-fixed-scan-end) uses a fixed exclusive UTC end. The maximum observed source timestamp drives progress. Recovery reuses the saved end. |
+| How do operators recover? | The [recovery matrix](#484-recovery-matrix) separates automatic intent recovery from manual restore checks. SQLite and DuckDB have independent commits. |
+| What happens to earlier daily copies? | [Current-state selection](#485-daily-versions-and-observation-history) uses promoted daily pointers. A rebuild can omit previously seen keys. History analytics remain proposed. |
+
+**Phase 4.8.8 integrity fix.** After pending recovery takes priority,
+each fresh scan validates the SQLite checkpoint chain and verifies the
+latest committed manifest and Parquet file, when present, before HTTP.
+Only then can an opted-in scan consider skipping pages. `force_refresh`
+disables that optimization only. This check does not reopen every older
+Parquet file or reconcile Silver backups. See the
+[forced scan regression tests](../tests/test_incremental_publication.py).
+
+See [validation evidence](../PROJECT_STATUS.md#8-testing-and-validation-results)
+and [upgrade instructions](partitions-backfills.md#manual-incremental-bronze).
+The bounded scan does not establish complete CDC, source timezone semantics,
+deletion detection or the adequacy of a one-hour overlap.
 
 ## Accepted change detection decision
 
@@ -231,12 +254,15 @@ The caller must discard all staged pages on any exception. No part of
 this engine commits a checkpoint or promotes a file. Live timestamp
 format, server text ordering and late visibility still need validation.
 
-No upper timestamp filter. Keep the inclusive start on every page.
-Omit the second predicate on page one. Use validated UTC literals and
+### 4.8.3 Fixed scan end
+
+Freeze end_utc at scan planning time using the host UTC clock rounded down
+to a whole second. Keep both bounds on every request, including retries.
+Omit only the cursor predicate on page one. Use validated UTC literals and
 escaped text keys for the last validated pair (t,k).
 
 ```sql
-$where=:updated_at >= 'start'
+$where=:updated_at >= 'start' AND :updated_at < 'end_utc'
   AND (:updated_at > 't' OR (:updated_at = 't' AND unique_key > 'k'))
 $order=:updated_at ASC, unique_key ASC
 $limit=1000
@@ -245,13 +271,30 @@ $limit=1000
 Stream to staging until a successful empty page, even after a short page.
 Validate ordering, timestamps, schema, source health and cursor progression.
 Enforce a total deadline and resource budgets. On exhaustion discard the
-incomplete attempt and hold W. A moving source may outrun the reader or
-expose changes behind the cursor. Reconcile late changes beyond the overlap.
+incomplete attempt and hold W. The fixed end prevents chasing new timestamps.
+It cannot freeze source rows. Updates behind the cursor can still be missed.
+Clock skew can defer rows. Keep the host clock synchronized. Reconcile late changes beyond the overlap.
 Daily backfills retain their existing creation-date windows.
+
+The first checkpoint writer transaction upgrades the project SQLite ledger
+to user_version 2 and adds nullable end_utc. Legacy commits retain NULL.
+Read-only discovery supports legacy ledgers before migration. New incremental
+manifest v2 records end_utc alongside start and source_max. Daily manifests
+are unaffected. A verified maximum must be strictly below the saved end.
+Only the observed maximum can advance W.
+
+After a failure before pending intent, plan a fresh end from the unchanged
+checkpoint on retry. With pending intent, verify the original observation
+and commit its original end without another API scan. Legacy v1 pending
+observations retain their unbounded semantics. Exact commit replay is safe.
+A different end for the same ID fails. Replay immutable files for repeatable
+results because requerying NYC may return different values.
 
 ### Publication check
 
-Use the publication marker from the most recent verified SQLite-backed
+Phase 4.8.2 defaults to scanning the overlap because rowsUpdatedAt has
+not been shown to track every business change. With `allow_publication_skip: true`,
+use the publication marker from the most recent verified SQLite-backed
 manifest. Compare it with rowsUpdatedAt after checking the source schema
 and identifier. Matching marker, schema fingerprint and overlap allow a
 metadata-only run within 24 hours of publication. The age uses local
@@ -293,6 +336,75 @@ counts, file size, retry metrics, schema report and scan duration. Ties count
 each row after the first with the same timestamp, including across pages.
 Recovery reports the original scan metrics. Cross-store atomicity and
 complete source visibility are not guaranteed.
+
+### 4.8.4 Recovery matrix
+
+Use this runbook after an interrupted publication or restore. Stop writers
+and preserve the failed state before inspecting it. For backups, close
+database connections cleanly or use consistent database backups. Retain
+the entire Bronze tree including pointers, seals and pending intent together
+with `control/nyc311.sqlite` and `silver/nyc311.duckdb`. Restore into an
+isolated data root first. Never bypass locks, edit receipts or advance a
+watermark by hand. A Dagster run status alone cannot establish a commit.
+
+| Observed state | Safe action | Expected result or stop condition |
+|---|---|---|
+| Daily extraction interrupted before seal | Inspect the original operation. Start a fresh run for that partition only if no sealed publication exists. | Recovery by ID rejects an unsealed attempt. Unpublished files remain ineligible. |
+| Daily seal exists, rename or current pointer uncertain | Run the same date with `recovery_operation_id` set to the original run UUID. | Verify seal and immutable files, then finish or confirm promotion without downloading. Stop on identity, checksum or pointer conflict. |
+| Incremental staging or UUID.ready exists without pending.json or ledger entry | Preserve the orphan for investigation. After confirming the ledger is intact and the lock is free, launch a fresh incremental run. | New cutoff, same committed progress. Never promote an orphan from its name. |
+| pending.json references a ready directory or renamed immutable Parquet directory | Materialize incremental Bronze once with the original floor. | Verify the referenced manifest and part, finish rename if needed and commit the original plan. Recovery ends this run without HTTP. Launch separately for fresh data. |
+| SQLite commit failed or acknowledgement was lost | Repair the write problem. Compare the pending UUID and digest with the ledger and retry incremental Bronze with intent intact. | An absent commit is retried. An exact commit is accepted once. A conflicting plan, missing part or failed checksum blocks recovery. Restore verified matching files before retrying. |
+| SQLite committed and intent cleared, Dagster failed afterwards | Verify the ledger and files. Run Silver for outstanding receipts. | Another Bronze launch starts a fresh scan. Do not replay solely to repair a Dagster event. |
+| DuckDB transaction failed or success acknowledgement was lost | Check the observation ID, type and digest in Silver receipts. Fix the cause and materialize Silver alone. | Earlier commits survive. A matching receipt skips processing. An eligible observation without a receipt is retried. Stop on a mismatched receipt. |
+| Equal-time hash conflict or incompatible hash version | Follow [conflict recovery](#481-silver-conflict-recovery). Inspect the run if reporting failed. | The failing observation has no receipt. Retrying unchanged input can repeat the conflict. |
+| SQLite ahead of DuckDB | Verify that restored incremental receipts match a prefix of the intact ledger and that all needed Bronze files exist. Run Silver alone after checking daily coverage. | Missing committed generations apply in order. No NYC read or watermark change is needed. |
+| DuckDB ahead of SQLite or histories diverge | Halt both assets. Restore the matching newer ledger and Bronze files or restore an earlier consistent set of all stores. | Silver cannot undo extra receipts or rows. Resuming from a stale ledger risks a fork. Missing history requires explicit reconciliation. |
+
+#### Restore checks
+
+Compare identities and digests across these read-only queries. Run the
+first in SQLite and the second in DuckDB. Backup timestamps and total
+row counts alone cannot establish that the histories match.
+
+```sql
+SELECT generation, observation_id, manifest_sha256, watermark
+FROM incremental_commits ORDER BY generation;
+```
+
+```sql
+SELECT observation_id, manifest_sha256
+FROM silver_processed_observations
+WHERE observation_type = 'incremental' ORDER BY observation_id;
+```
+
+1. Check contiguous generations from 1, the common floor, start and
+   watermark chain, and saved v2 cutoffs. Match every incremental receipt
+   to the same UUID and digest. Investigate gaps or extra IDs before writes.
+2. Verify manifests and Parquet checksums independently, including receipted
+   files. Silver can skip those files without reopening them. Confirm daily
+   pointers against the intended backup. Superseded daily receipts may be
+   legitimate. A newer pointer can hide an older observation missed by an
+   older Silver backup. Replaying current pointers alone cannot guarantee
+   reconstruction of those earlier values. Prefer a coordinated restore.
+3. Resolve pending intent only against a consistent ledger. Verify that it
+   clears and the expected generation occurs once. Run Silver, compare
+   eligible IDs and digests to receipts and reconcile current keys, update
+   timestamps and business hashes against trusted evidence. With inputs
+   frozen, a second Silver run should process zero observations. This
+   checks replay safety, not historical completeness.
+
+**Evidence and limits.** The [daily store](../src/urbanpulse_311/storage/observations.py),
+[incremental tests](../tests/test_incremental_publication.py) and
+[Silver tests](../tests/test_silver.py) describe individual handoffs.
+The Phase 4.8.6 [backup skew test](../tests/test_silver.py) restores an
+older isolated DuckDB file against intact Bronze and SQLite. It verifies
+catch-up, receipt equality and an unchanged checkpoint on replay. For
+older SQLite it compares a backup to newer receipts and stops before
+writing. That comparison remains an operator responsibility. The
+[pending recovery test](../tests/test_incremental_publication.py) advances
+the clock across failures before and after commit and checks the original
+cutoff. A coordinated restore with damaged backups remains untested. No
+automatic cross-database rollback or restore validator is implemented.
 
 ### 4.6 DuckDB Silver current state
 
@@ -358,6 +470,77 @@ row with the original creation date. Both Bronze dependencies feed the
 same transaction function. The combined offline run selects incremental
 Bronze and Silver, leaving daily extraction unselected. Never infer coverage from
 the maximum timestamp in Silver.
+
+### 4.8.5 Daily versions and observation history
+
+**Implemented selection.** [Silver](../src/urbanpulse_311/assets/silver_requests.py)
+captures one promoted observation per available creation date through
+[current_daily()](../src/urbanpulse_311/storage/observations.py). Each
+`current/<date>.json` identifies a UUID and manifest digest. Silver pins
+that choice for this run, checks the receipt and reads pending data by ID.
+A replacement promoted after that date was captured waits for another run.
+Silver then considers committed incremental generations in order.
+
+Superseded daily files remain under `daily/<date>/<observation-id>/`.
+Excluding them from normal discovery avoids treating repeated snapshots as
+a sequence of source changes. Promotion selects the daily input. The
+source timestamp and business hash determine what happens to each key.
+Replacing a pointer never reverses a previous merge or deletes its receipt.
+
+**Example.** Two backfills of July 1 produce A and then B. A contains
+request 1001 as In Progress. B contains it as Closed with a later update.
+
+| When Silver runs | Result for these daily observations |
+|---|---|
+| First run after both promotions | Only B is eligible. With an empty database, Silver inserts Closed and records one receipt for B. |
+| Once after A and again after B | Silver inserts In Progress, then updates it to Closed. Both receipts remain. |
+| A newer incremental version was already applied before B | B is stale for this key. Silver retains the newer version and receipts B if the whole observation succeeds. |
+
+If B omits 1001, an existing Silver row survives. A fresh rebuild from B
+alone cannot recover that missing key. Absence does not prove deletion.
+Receipt counts measure applied observations, not request versions.
+
+**Proposed history analytics.** Build a separate read-only observation
+dataset without changing daily pointers, Silver receipts or checkpoints.
+
+1. Inventory retained daily IDs and verify each with `store.read(day, id)`
+   against its operation seal, manifest and Parquet. Separate imports and
+   replays from live captures. A valid seal proves integrity but cannot
+   establish past promotion. Mark unknown promotion history explicitly.
+   Use verified SQLite commits for incremental observations.
+2. Keep one sighting per (observation ID, unique_key), with mode, daily
+   partition where applicable, capture time, publication marker, manifest
+   digest, source update time and versioned business hash. Preserve repeated
+   sightings across overlap scans. Deduplicate ingestion of the same sighting.
+3. Compare successive captures per key using compatible hash versions.
+   Report identical sightings separately from business changes. Flag
+   conflicting equal source timestamps or ambiguous capture order for review.
+   Use capture time for “what we saw by then” and source time for reported
+   source recency. Neither reconstructs every intermediate transaction.
+
+**Phase 4.8.6 offline evidence.** The two cases of
+`test_superseded_daily_selection` verify both pinned reads and an idempotent
+rerun. When Silver starts after both promotions only B receives a receipt.
+With Silver between promotions, both receipts survive and a key omitted
+from B remains in current state. A future history reader
+should return both sightings of a shared key after repeated reads, without
+changing current state.
+
+### 4.8.1 Silver conflict recovery
+
+Silver creates `silver_311_conflicts` during initialization. An equal update timestamp with a different business hash or an incompatible hash version blocks the entire observation. Silver captures the differences, rolls back the merge without a receipt and separately commits diagnostics in DuckDB. Reports include field names and hashes without copying business values.
+
+```sql
+SELECT unique_key, conflict_type, changed_fields, attempt_count,
+       incoming_observation_id, dagster_run_id
+FROM silver_311_conflicts
+WHERE resolution_status = 'OPEN'
+ORDER BY last_detected_at DESC;
+```
+
+Compare both observation IDs against Bronze before retrying. Repeated identical conflicts increment the attempt count and retain the latest run ID. A blocked incremental generation can prevent later generations from applying. Changing report status cannot bypass merge checks. Only a successful receipt for the same observation ID and manifest digest automatically resolves the report, including when a newer accepted record makes the input stale.
+
+A crash between rollback and reporting can leave no diagnostic row. If Dagster reports `conflicts_recorded=false`, inspect the underlying DuckDB error, repair the write failure and rerun Silver. Check receipts before recovery after a crash.
 
 ### 4.7 Live incremental validation
 
