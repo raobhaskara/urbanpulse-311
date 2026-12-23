@@ -9,7 +9,7 @@ from ..contracts.nyc311 import ContractError
 from ..io_managers.parquet import BronzeParquetIOManager
 from ..storage.checkpoints import committed_updates
 from ..storage.incremental import read_committed
-from ..storage.silver import Batch, apply_batch, initialize, processed
+from ..storage.silver import Batch, SilverConflict, apply_batch, initialize, processed
 from .bronze_incremental import nyc311_bronze_incremental
 from .bronze_requests import nyc311_bronze_requests
 
@@ -39,7 +39,14 @@ def nyc311_silver_requests_current(context: dg.AssetExecutionContext) -> dg.Mate
         initialize(db)
 
         def consume(batch: Batch) -> None:
-            counts = apply_batch(db, batch, context.run.run_id)
+            try:
+                counts = apply_batch(db, batch, context.run.run_id)
+            except SilverConflict as exc:
+                raise dg.Failure(
+                    description=str(exc), allow_retries=False,
+                    metadata={"conflict_count": exc.count, "conflicts_recorded": exc.recorded,
+                              "observation_id": batch.observation_id, "observation_type": batch.kind},
+                ) from exc
             if counts is not None:
                 metrics.update(counts)
                 metrics["processed_observations"] += 1
