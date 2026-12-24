@@ -16,9 +16,13 @@ from .storage.checkpoints import committed_updates
 from .storage.observations import ObservationStore, _id, _ordinary
 
 Pending = dict[str, tuple[str, str]]
+RECEIPTS_SQL = (
+    "SELECT observation_id, observation_type, manifest_sha256\n"
+    "FROM silver_processed_observations"
+)
 
 
-def pending_observations(store: ObservationStore) -> Pending | dg.SkipReason:
+def pending_observations(store: ObservationStore, *, pause_on_conflict: bool = True) -> Pending | dg.SkipReason:
     """Compare identity metadata only. Silver verifies payloads at execution."""
     root = store.root.parent.parent
     pending: Pending = {}
@@ -42,14 +46,11 @@ def pending_observations(store: ObservationStore) -> Pending | dg.SkipReason:
         return pending
 
     with duckdb.connect(str(database), read_only=True) as db:
-        if db.execute("""
+        if pause_on_conflict and db.execute("""
             SELECT 1 FROM silver_311_conflicts WHERE resolution_status = 'OPEN' LIMIT 1
         """).fetchone():
             return dg.SkipReason("Open Silver conflict. Investigate before manual recovery.")
-        rows = db.execute("""
-            SELECT observation_id, observation_type, manifest_sha256
-            FROM silver_processed_observations
-        """).fetchall()
+        rows = db.execute(RECEIPTS_SQL).fetchall()
     for oid, kind, digest in rows:
         if oid not in pending and kind == "daily":
             # A formerly promoted daily snapshot can still have a valid receipt.
