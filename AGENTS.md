@@ -50,6 +50,13 @@ observability and deployment.
 
 ## Current Phase
 
+Phase 6 uses five non-blocking native asset checks and a manual checks-only
+job. Keep validation read-only, use synthetic failures and preserve the
+Phase 5 job boundaries. Keep validation and investigation SQL in check
+metadata aligned with the tested queries. See docs/data-quality-reconciliation.md.
+
+## Phase 5 safeguards
+
 Phase 5.1 registers four manual jobs through SocrataProfileComponent.
 Keep the historical job daily Bronze-only and the range launcher separate.
 The incremental job selects incremental Bronze and Silver. Silver recovery
@@ -67,7 +74,7 @@ default does not override stored trigger state. Phase 5.7.1 inspected and backed
 verified SQLite v2, Silver conflict storage, both pools and queue configuration
 through a fresh instance handle. Phase 5.7.3 verified the restarted queue, live health and incremental jobs,
 Silver reconciliation and trigger previews. Phase 5.7.4 passed offline regression and local reconciliation.
-Phase 5 awaits Git review. Phase 6 data quality and reconciliation requires approval. Defer
+Phase 5 merged through PR #7. Defer
 extended uptime, sleep and disaster recovery exercises. Keep all triggers stopped by default. Live runs and activation need explicit approval.
 
 ## Phase 4 safeguards

@@ -6,6 +6,7 @@ from urbanpulse_311.assets.bronze_incremental import nyc311_bronze_incremental
 from urbanpulse_311.assets.bronze_requests import nyc311_bronze_requests
 from urbanpulse_311.assets.silver_requests import nyc311_silver_requests_current
 from urbanpulse_311.assets.source_profile import nyc311_source_profile
+from urbanpulse_311.checks import NYC311_CHECKS
 from urbanpulse_311.failure_monitor import nyc311_run_failure_sensor
 from urbanpulse_311.io_managers.parquet import BronzeParquetIOManager
 from urbanpulse_311.jobs import NYC311_JOBS
@@ -20,6 +21,7 @@ class SocrataProfileComponent(dg.Component, dg.Model, dg.Resolvable):
     def build_defs(self, context: dg.ComponentLoadContext) -> dg.Definitions:
         return dg.Definitions(
             jobs=NYC311_JOBS,
+            asset_checks=NYC311_CHECKS,
             schedules=build_schedules(),
             sensors=[nyc311_silver_catchup_sensor, nyc311_run_failure_sensor],
             assets=[

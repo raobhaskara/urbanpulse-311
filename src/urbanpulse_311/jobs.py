@@ -17,7 +17,7 @@ nyc311_source_health_job = dg.define_asset_job(
 
 nyc311_incremental_job = dg.define_asset_job(
     "nyc311_incremental_job",
-    selection=dg.AssetSelection.assets(nyc311_bronze_incremental, nyc311_silver_requests_current),
+    selection=dg.AssetSelection.assets(nyc311_bronze_incremental, nyc311_silver_requests_current).without_checks(),
     description="Publish incremental Bronze and apply all eligible observations to Silver.",
     tags={**WRITER_TAGS, "urbanpulse/workload": "incremental"},
 )
@@ -31,12 +31,19 @@ nyc311_historical_job = dg.define_asset_job(
 
 nyc311_silver_recovery_job = dg.define_asset_job(
     "nyc311_silver_recovery_job",
-    selection=dg.AssetSelection.assets(nyc311_silver_requests_current),
+    selection=dg.AssetSelection.assets(nyc311_silver_requests_current).without_checks(),
     description="Apply pending daily and incremental observations without contacting NYC.",
     tags={**WRITER_TAGS, "urbanpulse/workload": "silver_recovery"},
 )
 
+nyc311_quality_job = dg.define_asset_job(
+    "nyc311_quality_job",
+    selection=dg.AssetSelection.all_asset_checks(),
+    description="Check local Bronze and Silver without materializing assets.",
+)
+
 NYC311_JOBS = (
+    nyc311_quality_job,
     nyc311_source_health_job,
     nyc311_incremental_job,
     nyc311_historical_job,

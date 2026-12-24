@@ -22,9 +22,10 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     project = defs()
     dg.Definitions.validate_loadable(project)
     assert {job.name for job in project.jobs} == {
-        "nyc311_source_health_job", "nyc311_incremental_job",
+        "nyc311_quality_job", "nyc311_source_health_job", "nyc311_incremental_job",
         "nyc311_historical_job", "nyc311_silver_recovery_job",
     }
+    assert len(project.asset_checks) == 5
     assert {schedule.name for schedule in project.schedules} == {
         "nyc311_source_health_schedule", "nyc311_incremental_schedule",
     }
