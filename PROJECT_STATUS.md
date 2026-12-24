@@ -1,5 +1,13 @@
 ﻿# UrbanPulse 311 project status
 
+**Phase 5.7.4 complete. Phase 5 ready for Git review.** Both live jobs passed. Schedule and sensor previews passed with automation stopped.
+
+**Phase 5.6 passed isolated restart drills.** See the [Windows restart checklist](docs/jobs-schedules-sensors.md#windows-restart-checklist). Phase 5.7.3 subsequently restarted the local services with triggers stopped.
+
+**Phase 5.5 concurrency controls passed isolated tests.** Phase 5.7.2 subsequently applied the local queue and pool settings. Review [existing instance setup](docs/jobs-schedules-sensors.md#existing-instance-setup-before-activation) before activation.
+
+**Phase 5.2 registers two UTC schedules, both stopped by default.** See [job boundaries](docs/jobs-schedules-sensors.md#51-explicit-asset-jobs) and [schedule controls](docs/jobs-schedules-sensors.md#52-schedules). **The [Silver catch-up sensor](docs/jobs-schedules-sensors.md#53-silver-catch-up-sensor) and [Phase 5.4 failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) both default to stopped.**
+
 **Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [mentor review](docs/incremental-ingestion-design.md#phase-48-mentor-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 12.
 
 **Phase 4.7 — Fresh incremental-only main runtime and replay verified. Live historical bootstrap reconciled. December 20 coverage remains provisional. The evidence below includes historical trials from before the development reset.** The owner reports mentor acceptance of Phases 2A, 2B and 3. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The change detection strategy is accepted. Its coverage remains under investigation.
@@ -25,6 +33,18 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | urbanpulse_311 | 0.1.0 |
 
 ## 3. Completed milestones
+
+Phase 5.6 tested persistence, missed and interrupted ticks, heartbeat expiry, failure cursor replay, pending publication recovery and missing checkpoint detection.
+
+Phase 5.5 added a shared Silver writer queue rule, operation pool and common trigger guard. Historical submissions check both operation slots.
+
+Phase 5.4 added local failure summaries and an offline test using an actual failed Silver run in temporary storage.
+
+Phase 5.3 implemented read-only Silver catch-up discovery with deterministic run keys and no cursor.
+
+Phase 5.2 added configurable source health and incremental schedules with offline tick evaluation. Phase 5.7.3 previewed both schedules and launched the jobs manually. Recurring execution remains disabled.
+
+Phase 5.1 added explicit asset jobs and offline job execution tests after Phase 4 merged through PR #6.
 
 - **Project scaffold.** The installable package, Python pin, build settings and lockfile are present. The configuration and definitions checks passed.
 - **Local development server.** Earlier startup checks confirmed that the UI API returned a loaded `urbanpulse-311` code location.
@@ -80,11 +100,19 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 
 ## 4. Current implementation status
 
+The local failure sensor records a sanitized category, run identity, available execution metadata and recovery guidance when invoked. It never requests a retry. Live daemon delivery remains unverified.
+
+The stopped sensor compares promoted daily pointers and committed incremental UUIDs and digests with DuckDB receipts. It requests one recovery job when work is pending and guards permit. Check maintenance, pending Bronze intent, open conflicts and the latest recovery job before manual repair. No live automation has been approved.
+
+[Schedules](src/urbanpulse_311/schedules.py) target incremental sync every two hours and source health every six hours. The incremental schedule skips for maintenance and visible active or queued writer runs. Both writer triggers check active backfills between runs and the shared writer tag. Near-simultaneous requests can still queue together. The instance template limits tagged writers to one active run. Keep triggers stopped pending live configuration and daemon validation.
+
+The component now registers [manual jobs](src/urbanpulse_311/jobs.py). Source health runs independently. Incremental runs Bronze then Silver. Historical runs one Bronze partition. Silver recovery processes eligible observations without HTTP. Empty Bronze on a fresh installation leaves Silver with no eligible input and the combined job fails.
+
 All daily runs use the [verified observation store](docs/immutable-bronze.md). Silver discovers promoted dates automatically.
 
 The combined launcher selects immutable Bronze for the requested dates and one downstream Silver run. It does not alter an incremental watermark. The [accepted decision](docs/incremental-ingestion-design.md#accepted-change-detection-decision) uses `:updated_at` for candidates, text `unique_key` for identity and business-field hashes for changes. The source-driven SQLite checkpoint is implemented and tested offline. Phase 4.4 implements incremental extraction with mocked API responses. The [Phase 4.5 publisher](docs/incremental-ingestion-design.md#45-dagster-boundary) verifies the immutable observation before committing SQLite progress. New streams default to midnight UTC 14 days before launch. Committed streams retain their original floor.
 
-Run `.\scripts\start-dagster.ps1` from the repository root to start local development. The launcher sets `DAGSTER_HOME` for the process, copies the template only if missing, initializes the instance, verifies the shared API slot and starts `uv run dg dev`. It restores prior environment settings on exit.
+Run `.\scripts\start-dagster.ps1` from the repository root to start local development. The launcher sets `DAGSTER_HOME` for the process, copies the template only if missing, initializes the instance, verifies one slot each for the API and Silver, checks the writer queue rule and starts `uv run dg dev`. It restores prior environment settings on exit.
 
 The YAML component in `defs/nyc311_source/defs.yaml` registers four assets. The unpartitioned profile checks API availability, schema, key configuration and publication freshness. Bronze can run independently. When both run together, the profile executes first.
 
@@ -106,12 +134,17 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
-├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md}
+├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
 │   ├── __init__.py
 │   ├── definitions.py
+│   ├── jobs.py
+│   ├── schedules.py
+│   ├── sensors.py
+│   ├── failure_monitor.py
+│   ├── concurrency.py
 │   ├── partitions.py
 │   ├── backfill.py
 │   ├── assets/{__init__.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
@@ -137,6 +170,12 @@ urbanpulse-311/
 │   ├── test_incremental_publication.py
 │   ├── test_immutable_io.py
 │   ├── test_silver.py
+│   ├── test_jobs.py
+│   ├── test_schedules.py
+│   ├── test_sensors.py
+│   ├── test_failure_monitor.py
+│   ├── test_concurrency.py
+│   ├── test_daemon_lifecycle.py
 │   ├── test_manifest.py
 │   ├── test_observation.py
 │   ├── test_observation_store.py
@@ -170,9 +209,9 @@ urbanpulse-311/
 | --- | ---: |
 | Assets | 4 |
 | Asset checks | 0 |
-| Jobs | 0 |
-| Schedules | 0 |
-| Sensors | 0 |
+| Jobs | 4 |
+| Schedules | 2 |
+| Sensors | 2 |
 | Resources | 2 |
 
 `nyc311_bronze_incremental` is an unpartitioned Bronze asset with profile lineage and the nyc311_api pool. It publishes separate incremental observations. Silver depends on both Bronze assets and applies pending observations in daily then incremental order.
@@ -180,6 +219,71 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 5.7.4 (December 23, 2026 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 351 tests in 360.81 seconds with 23 warnings including Dagster beta and deprecation notices. `uv run --offline --no-sync dg check defs` validated component YAML and loaded all definitions. Read-only reconciliation verified three incremental manifests and matched three current daily and three committed incremental observations to Silver receipts. All 375,533 Silver keys were distinct. No observations were pending and no conflicts were open. This verifies local processing, not source completeness. Recurring dispatch and live failure delivery remain untested.
+
+**Phase 5.7.3 (December 23, 2026 Pacific).** Restarted Dagster and verified six healthy daemons, one slot per pool and a limit of one concurrent tagged writer run. Both stopped schedules returned one request each in preview. Manually launched source health (540f5fdb-02af-4350-9537-ee58c91f7515) and incremental (7221942b-e92e-4eaf-90c0-791313052d4f). Both succeeded. During the writer run, incremental schedule and Silver catch-up previews skipped. The failure sensor preview initialized. All triggers stayed stopped. Automatic dispatch and real failure handling remain untested live.
+
+The verified Bronze manifest recorded 158,523 rows in 159 pages, 4,627,448 bytes and zero HTTP retries. Generation 3 scanned [2026-12-22T01:32:28.494Z, 2026-12-24T03:20:05Z) and advanced the source watermark to 2026-12-24T02:33:49.314Z. Silver grew from 340,459 to 375,533 distinct keys with three daily and three incremental receipts, zero open conflicts and no pending observations.
+
+**Phase 5.7.2 (December 23, 2026 Pacific).** Applied the project migrations to a disposable copy, then the idle local data root. SQLite quick_check passed at user_version 2. Both legacy generations retained NULL end_utc. The watermark stayed at 2026-12-22T02:32:28.494Z. Counts and aggregate row hashes matched the backup for all 340,459 current requests and five receipts. All keys were distinct. Silver reported no pending observations and its new conflict table was empty. A new Dagster instance handle verified one slot each for nyc311_api and nyc311_silver_writer and a one-run urbanpulse/writer=silver limit. No active runs, running instigators or pending pool steps before or after. Existing daemon and webserver processes were not restarted. No live source requests.
+
+**Phase 5.7.1 (December 23, 2026 Pacific).** No active runs, backfills, pending pool steps or stored running triggers at inspection. Fourteen successful runs and one prior failure, followed by nine successes. The local backup under `urbanpulse_runtime/backups/phase5.7.1-20261224T030117Z` contains data and dagster_home. All 89 SHA-256 entries verified and copied SQLite databases passed quick_check. Data file sizes and modification times were stable across capture. This is a local backup, not an atomic cross-store snapshot or a restore drill.
+
+The backup contains 340,459 Silver rows and distinct keys. Three daily and two incremental receipts matched all five eligible identities and manifest digests. SQLite generation 2 has watermark 2026-12-22T02:32:28.494Z and legacy user_version 0. The conflict table is absent. Only the API pool has a one-slot limit. The active YAML uses defaults. No new live runs or migrations.
+
+**Phase 5.6 (2026-12-23).** 16 targeted offline tests passed in 37.75 seconds with 13 Dagster beta and deprecation warnings. [Evidence and limits](docs/jobs-schedules-sensors.md#isolated-evidence-and-limits) include the latest of four missed ticks and reuse of an interrupted tick ID. Tests reopened temporary instances and intercepted scheduler submission. No live service, working databases or NYC endpoints were used. No full-suite run.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_daemon_lifecycle.py tests/test_failure_monitor.py tests/test_definitions.py --tb=short --show-capture=no -x
+```
+
+**Phase 5.5 (2026-12-23).** 56 targeted tests passed in 181.70 seconds with 11 Dagster beta and deprecation warnings. Two subsequently added tests passed separately for tag-only writer detection and preservation of an existing instance YAML without a queue rule. Offline definition checks and registry listing passed. The isolated queue simulation admitted one competing request, blocked the next during startup and admitted it after failure. A direct Silver step waited for a held slot and replay applied no duplicate observations. No live daemon, runtime upgrade, full suite or live NYC requests.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_concurrency.py tests/test_backfill.py tests/test_partition_recovery.py tests/test_schedules.py tests/test_sensors.py tests/test_definitions.py tests/test_jobs.py tests/test_failure_monitor.py --tb=short --show-capture=no
+uv run --locked --offline pytest -q tests/test_concurrency.py -k 'existing_instance or tag_only'
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
+
+**Phase 5.4 (2026-12-23).** 30 targeted offline tests passed in 69.36 seconds with the existing backfill policy beta warning. The registered sensor logged one summary for an isolated failed Silver job and submitted no second run. Synthetic cases covered unrelated runs, daily backfill identifiers, conflict classification, redaction and missing metadata. Definition checks passed. No full-suite run, live daemon activation or external delivery.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_failure_monitor.py tests/test_sensors.py tests/test_definitions.py tests/test_schedules.py --tb=short --show-capture=no
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
+
+**Phase 5.3 (2026-12-23).** 21 targeted tests passed in 62.96 seconds with the existing backfill policy beta warning. Isolated sensor evaluations covered coalescing, late daily work, repeat keys, receipt mismatch, conflicts, database contention, pending intent, maintenance, active writers, backfills and failed recovery. Definition and registry checks passed. No full suite, live daemon run or NYC requests. Measure metadata discovery latency and validate cross-trigger concurrency before activation.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_sensors.py tests/test_definitions.py tests/test_schedules.py --tb=short --show-capture=no
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
+
+**Phase 5.2 (2026-12-23).** 33 targeted tests passed in 74.01 seconds. Eleven Dagster warnings covered backfill_policy beta status and internal use of deprecated schedule environment_vars and AssetSelection.sources. YAML and definitions validated. The offline registry listed four assets, four jobs, two resources, two schedules and zero sensors. Tests verified stopped defaults, cron overrides, invalid configuration, tick key stability, maintenance and writer skips. No full suite, live daemon ticks, activation or NYC calls.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_schedules.py tests/test_jobs.py tests/test_definitions.py tests/test_backfill.py --tb=short --show-capture=no
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
+
+**Phase 5.1 (2026-12-23).** 20 targeted tests passed in 40.52 seconds with six existing Dagster native backfill deprecation warnings. YAML and definitions validated with the existing backfill_policy beta warning. The registry matched section 7. No full suite, live API runs or UI launches in this milestone.
+
+```powershell
+$env:PYTHONUTF8='1'
+uv run --locked --offline pytest -q tests/test_jobs.py tests/test_definitions.py tests/test_backfill.py --tb=short --show-capture=no
+uv run --offline --no-sync dg check defs
+uv run --offline --no-sync dg list defs --json
+```
 
 **Phase 4.8.8 (2026-12-22).** 113 targeted offline tests passed in 63.82 seconds on the working tree at baseline `d8e840f`. Six new cases damaged the latest manifest, latest Parquet or an earlier checkpoint entry with metadata skipping enabled and disabled. Forced scans stopped before HTTP without advancing progress or adding publication files. Dagster validated YAML and loaded definitions with the existing backfill policy beta warning. The full-suite result below predates this fix. No live validation.
 
@@ -344,19 +448,21 @@ The restart test was manual. This review did not repeat it or establish current 
 ## 10. Pending tasks
 
 - Phase 12 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
-- Add repeatable tests for startup and persistence. Investigate Windows compute log capture and clean shutdown.
+- Validate actual Windows sleep, launcher shutdown, daemon recovery and compute log capture under separate approval.
 - Investigate 363 closures before creation across 21 days, including 194 on November 30, without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Review the Phase 4.8 hardening changes with the mentor. Keep mixed-time restore checks manual.
+1. Obtain push approval for Phase 5 mentor review before Phase 6 data quality and reconciliation. Defer extended uptime and restore drills.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
+
+Branch `feature/nyc311-jobs-schedules-sensors` builds on `3027bac` (Phase 4 merge). Phase 5 implementation and tests are in `bb9ec6c`. Run `git log -1 --oneline` for the latest documentation revision.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
 
 ## 13. Last updated date
 
-2026-12-22 (America/Los_Angeles).
+2026-12-23 (America/Los_Angeles).

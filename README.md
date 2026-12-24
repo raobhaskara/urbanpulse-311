@@ -4,6 +4,8 @@ UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by buildi
 
 The [active development runtime](docs/partitions-backfills.md#incremental-only-development-reset) started fresh with 203,023 incremental records. The old 90-day baseline and trial data were deleted.
 
+**Phase 5.1 · Manual jobs.** See [job selection and launch guidance](docs/jobs-schedules-sensors.md#51-explicit-asset-jobs). [Phase 5.2 schedules](docs/jobs-schedules-sensors.md#52-schedules) are stopped by default. The incremental job is configured for every two hours and source health for every six hours in UTC. The [Silver catch-up sensor](docs/jobs-schedules-sensors.md#53-silver-catch-up-sensor) defaults to stopped and checks pending observations at a minimum interval of five minutes when enabled.
+
 **Phase 4 · Incremental ingestion and Silver current state.** See [Silver processing](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state) for implementation details. The [live 90-day backfill](docs/partitions-backfills.md#live-90-day-validation) loaded 990,804 distinct requests into DuckDB. December 20, 2026 may have incomplete source coverage. The [incremental scan engine](docs/incremental-ingestion-design.md#44-source-driven-scan) uses a fixed exclusive UTC end on every page. Phase 4.8 changes have offline coverage. The earlier live trial predates these changes. The [incremental publisher](docs/partitions-backfills.md#manual-incremental-bronze) is registered. Silver consumes promoted daily observations and committed incremental updates. See [combined and Silver-only runs](docs/partitions-backfills.md#silver-catch-up). The [seven-day backfill](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) published 76,388 distinct requests for December 11–17, 2026. See the [Phase 3 review](docs/phase-3-review.md) for acceptance evidence and memory measurement limits.
 
 Preview the initial 90 completed New York days or a later historical month.
@@ -26,6 +28,8 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 | Implemented | Incremental Bronze extraction and DuckDB Silver upserts with offline integration tests |
 | Verified | [Isolated live incremental sync and replay](docs/incremental-ingestion-design.md#47-live-incremental-validation) |
 | Planned | Cross-publication change validation, dbt Core transformations, PostgreSQL and GitHub Actions |
+
+The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) defaults to stopped. When enabled, it logs recovery guidance in Dagster sensor ticks without submitting retries or sending external alerts.
 
 ## Set up on Windows
 
@@ -70,7 +74,7 @@ uv run dg check defs
 uv run dg list defs --json
 ```
 
-These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list four executable assets (`nyc311_source_profile` in `source_monitoring`, `nyc311_bronze_requests` and `nyc311_bronze_incremental` in `bronze` and `nyc311_silver_requests_current` in `silver`) and two resources (`socrata` and `bronze_parquet`).
+These checks verify the lockfile, TOML settings, component YAML and definition loading. The final command should list four named jobs, four executable assets (`nyc311_source_profile` in `source_monitoring`, `nyc311_bronze_requests` and `nyc311_bronze_incremental` in `bronze` and `nyc311_silver_requests_current` in `silver`) and two resources (`socrata` and `bronze_parquet`).
 
 ## Test the Socrata resource
 
@@ -111,13 +115,15 @@ This manual check records a snapshot. A previous HEALTHY result can remain visib
 
 ## Start Dagster with persistent history
 
+Review the [Windows restart checklist](docs/jobs-schedules-sensors.md#windows-restart-checklist) before restarting after downtime. Stored trigger settings and queued runs can survive a restart.
+
 ```powershell
 .\scripts\start-dagster.ps1
 ```
 
 Wait for the webserver startup message, then open [Dagster](http://localhost:3000) and check that the `urbanpulse-311` code location loads. Leave the terminal open while developing.
 
-The launcher sets `DAGSTER_HOME` to `$HOME\urbanpulse_runtime\dagster_home` outside the checkout. It copies [the instance template](config/dagster.yaml) only when the active file is missing, initializes SQLite and verifies the [single NYC API slot](docs/partitions-backfills.md#phase-35-backfill-policy-and-concurrency) before starting the webserver and daemon. Later template changes require reviewing the active copy. Running `uv run dg dev` directly without a configured home can create temporary storage.
+The launcher sets `DAGSTER_HOME` to `$HOME\urbanpulse_runtime\dagster_home` outside the checkout. It copies [the instance template](config/dagster.yaml) only when the active file is missing, initializes SQLite and verifies the [API and Silver slots](docs/jobs-schedules-sensors.md#55-concurrency-and-duplicate-prevention) before starting the webserver and daemon. Existing instances require a [queue configuration review](docs/jobs-schedules-sensors.md#existing-instance-setup-before-activation) before activation. Running `uv run dg dev` directly without a configured home can create temporary storage.
 
 | Location under DAGSTER_HOME | Purpose |
 | --- | --- |
