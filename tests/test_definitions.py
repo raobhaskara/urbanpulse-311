@@ -21,6 +21,22 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
 
     project = defs()
     dg.Definitions.validate_loadable(project)
+    assert {job.name for job in project.jobs} == {
+        "nyc311_source_health_job", "nyc311_incremental_job",
+        "nyc311_historical_job", "nyc311_silver_recovery_job",
+    }
+    assert {schedule.name for schedule in project.schedules} == {
+        "nyc311_source_health_schedule", "nyc311_incremental_schedule",
+    }
+    assert all(s.default_status == dg.DefaultScheduleStatus.STOPPED for s in project.schedules)
+    sensors = {item.name: item for item in project.sensors}
+    assert set(sensors) == {"nyc311_silver_catchup_sensor", "nyc311_run_failure_sensor"}
+    assert sensors["nyc311_run_failure_sensor"].default_status == dg.DefaultSensorStatus.STOPPED
+    sensor = sensors["nyc311_silver_catchup_sensor"]
+    assert sensor.name == "nyc311_silver_catchup_sensor"
+    assert sensor.job_name == "nyc311_silver_recovery_job"
+    assert sensor.default_status == dg.DefaultSensorStatus.STOPPED
+    assert sensor.minimum_interval_seconds == 300
 
     key = dg.AssetKey("nyc311_source_profile")
     bronze_key = dg.AssetKey("nyc311_bronze_requests")
@@ -35,6 +51,7 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert incremental.op.pool == "nyc311_api"
     silver = project.resolve_assets_def(silver_key)
     assert silver.asset_deps[silver_key] == {bronze_key, updates}
+    assert silver.op.pool == "nyc311_silver_writer"
     assert silver.partitions_def is None and silver.group_names_by_key[silver_key] == "silver"
     bronze = project.resolve_assets_def(bronze_key)
     assert bronze.is_executable and bronze.group_names_by_key[bronze_key] == "bronze"

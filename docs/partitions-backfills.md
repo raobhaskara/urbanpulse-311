@@ -27,7 +27,8 @@ and available disk space, and review existing activity and target paths.
 Run the relevant preview command with `--launch` appended. The uv offline
 option concerns package resolution only. Launching submits real API work.
 The local webserver and daemon must be running with the intended data root.
-The command checks both assets and one idle nyc311_api operation slot
+The command checks both assets and one idle operation slot each for
+nyc311_api and nyc311_silver_writer
 on 127.0.0.1 port 3000, submits once and prints the backfill ID. Monitor
 that ID in Dagster. Submission is asynchronous. After an uncertain response
 inspect existing backfills before retrying. Avoid simultaneous launches

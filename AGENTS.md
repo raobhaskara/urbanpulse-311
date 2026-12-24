@@ -50,6 +50,28 @@ observability and deployment.
 
 ## Current Phase
 
+Phase 5.1 registers four manual jobs through SocrataProfileComponent.
+Keep the historical job daily Bronze-only and the range launcher separate.
+The incremental job selects incremental Bronze and Silver. Silver recovery
+must stay offline. See docs/jobs-schedules-sensors.md. Phase 5.2 registers two UTC schedules stopped by default.
+Phase 5.3 adds a stopped Silver catch-up sensor. Preserve read-only
+receipt comparison, maintenance and writer guards. No cursor is required.
+Phase 5.4 adds a local run failure sensor. Keep summaries limited to known
+identifiers and failure categories. Never copy exception text or launch
+retries from this sensor. Phase 5.5 adds one nyc311_silver_writer operation slot and a shared
+urbanpulse/writer=silver queue limit of one for incremental and recovery
+jobs. Preserve explicit limits. Verify the active instance configuration
+before enabling anything. Phase 5.6 covers isolated restart and missed-tick recovery. Follow the
+Windows restart checklist in docs/jobs-schedules-sensors.md. A stopped
+default does not override stored trigger state. Phase 5.7.1 inspected and backed up the local runtime. Phase 5.7.2
+verified SQLite v2, Silver conflict storage, both pools and queue configuration
+through a fresh instance handle. Phase 5.7.3 verified the restarted queue, live health and incremental jobs,
+Silver reconciliation and trigger previews. Phase 5.7.4 passed offline regression and local reconciliation.
+Phase 5 awaits Git review. Phase 6 data quality and reconciliation requires approval. Defer
+extended uptime, sleep and disaster recovery exercises. Keep all triggers stopped by default. Live runs and activation need explicit approval.
+
+## Phase 4 safeguards
+
 Phase 4.8.1 adds durable Silver conflict reports. Capture details before
 rollback, persist diagnostics separately and never issue a receipt for a
 failed observation. Phase 4.8.3 adds fixed UTC scan ends. Keep skipping opt-in.

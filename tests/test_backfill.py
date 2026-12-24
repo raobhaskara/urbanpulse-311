@@ -52,7 +52,7 @@ def test_cli_preview_has_no_network(monkeypatch, capsys):
     assert "30 immutable daily Bronze runs followed by one Silver run" in capsys.readouterr().out
 
 
-def submit(keys, slots=1):
+def submit(keys, slots=1, silver_active=0):
     # Validate against the pinned OSS GraphQL schema without starting a server.
     from dagster_graphql.schema import create_schema
     from graphql import parse, validate
@@ -66,7 +66,9 @@ def submit(keys, slots=1):
         if body["query"] == bf.PREFLIGHT:
             data = {
                 "assetNodes": [{"assetKey": key} for key in body["variables"]["assets"]],
-                "instance": {"poolConfig": {"poolGranularity": "op"}, "concurrencyLimit": {
+                "instance": {"poolConfig": {"poolGranularity": "op"}, "silverLimit": {
+                    "slotCount": 1, "activeSlotCount": silver_active, "pendingStepCount": 0,
+                }, "concurrencyLimit": {
                     "slotCount": slots, "activeSlotCount": 0, "pendingStepCount": 0,
                 }},
             }
@@ -90,6 +92,8 @@ def submit(keys, slots=1):
 def test_pool_guard():
     with pytest.raises(RuntimeError, match="idle"):
         submit(bf.completed_days(NOW), slots=2)
+    with pytest.raises(RuntimeError, match="silverLimit"):
+        submit(bf.completed_days(NOW), silver_active=1)
 
 
 @pytest.mark.parametrize("failed_day", [False, True])

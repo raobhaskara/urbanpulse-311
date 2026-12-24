@@ -1,2 +1,9 @@
 # Local Dagster instance. Use default SQLite storage under DAGSTER_HOME.
-{}
+concurrency:
+  pools:
+    granularity: op
+  runs:
+    tag_concurrency_limits:
+      - key: urbanpulse/writer
+        value: silver
+        limit: 1
