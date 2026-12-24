@@ -6,6 +6,7 @@ import dagster as dg
 import duckdb
 
 from ..contracts.nyc311 import ContractError
+from ..concurrency import SILVER_POOL
 from ..io_managers.parquet import BronzeParquetIOManager
 from ..storage.checkpoints import committed_updates
 from ..storage.incremental import read_committed
@@ -15,7 +16,7 @@ from .bronze_requests import nyc311_bronze_requests
 
 
 @dg.asset(
-    group_name="silver",
+    group_name="silver", pool=SILVER_POOL,
     deps=[nyc311_bronze_requests, nyc311_bronze_incremental],
     required_resource_keys={"bronze_parquet"},
     kinds={"duckdb"},

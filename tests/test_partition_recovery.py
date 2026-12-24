@@ -30,7 +30,7 @@ def local(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dg.Dagste
     home = tmp_path / "instance"
     home.mkdir()
     with dg.DagsterInstance.local_temp(str(home)) as instance:
-        initialize = runpy.run_path(str(INIT))["ensure_api_pool"]
+        initialize = runpy.run_path(str(INIT))["ensure_pools"]
         initialize(instance)
         initialize(instance)
         yield instance
@@ -40,7 +40,7 @@ def test_preserve_explicit_limit(local: dg.DagsterInstance) -> None:
     storage = local.event_log_storage
     storage.set_concurrency_slots(NYC_API_POOL, 2)
     with pytest.raises(RuntimeError, match="existing"):
-        runpy.run_path(str(INIT))["ensure_api_pool"](local)
+        runpy.run_path(str(INIT))["ensure_pools"](local)
     assert storage.get_concurrency_info(NYC_API_POOL).limit == 2
 
 

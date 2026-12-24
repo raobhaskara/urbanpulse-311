@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from .concurrency import SILVER_POOL
 from .partitions import nyc311_daily_partitions
 from .resources.socrata import NYC_API_POOL
 
@@ -16,10 +17,13 @@ INITIAL_DAYS = 90
 ENDPOINT = "http://127.0.0.1:3000/graphql"
 
 PREFLIGHT = """
-query CheckBackfill($assets: [AssetKeyInput!]!, $pool: String!) {
+query CheckBackfill($assets: [AssetKeyInput!]!, $pool: String!, $silverPool: String!) {
   assetNodes(assetKeys: $assets) { assetKey { path } }
   instance {
     poolConfig { poolGranularity }
+    silverLimit: concurrencyLimit(concurrencyKey: $silverPool) {
+      slotCount activeSlotCount pendingStepCount
+    }
     concurrencyLimit(concurrencyKey: $pool) {
       slotCount activeSlotCount pendingStepCount
     }
@@ -74,14 +78,16 @@ def launch(client: httpx.Client, keys: list[str]) -> str:
     if not keys or len(keys) > INITIAL_DAYS or sorted(set(keys)) != keys:
         raise ValueError("Expected 1-90 ordered, distinct partitions")
     assets = [{"path": [key]} for key in (BRONZE, SILVER)]
-    state = _query(client, PREFLIGHT, {"assets": assets, "pool": NYC_API_POOL})
+    state = _query(client, PREFLIGHT, {"assets": assets, "pool": NYC_API_POOL, "silverPool": SILVER_POOL})
     if sorted(node["assetKey"]["path"] for node in state["assetNodes"]) != [[BRONZE], [SILVER]]:
         raise RuntimeError("Reload the local Dagster project with both Bronze and Silver")
     instance = state["instance"]
-    pool = instance["concurrencyLimit"]
-    if ((instance.get("poolConfig") or {}).get("poolGranularity") not in (None, "op")
-            or pool["slotCount"] != 1 or pool["activeSlotCount"] or pool["pendingStepCount"]):
-        raise RuntimeError("Expected one idle NYC API operation slot")
+    if (instance.get("poolConfig") or {}).get("poolGranularity") not in (None, "op"):
+        raise RuntimeError("Expected operation-level pool enforcement")
+    for key in ("concurrencyLimit", "silverLimit"):
+        pool = instance.get(key)
+        if not pool or pool["slotCount"] != 1 or pool["activeSlotCount"] or pool["pendingStepCount"]:
+            raise RuntimeError(f"Expected one idle operation slot for {key}")
     params = {
         "assetSelection": assets,
         "partitionNames": keys,
