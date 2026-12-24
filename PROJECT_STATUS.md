@@ -1,6 +1,6 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 5.7.4 complete. Phase 5 ready for Git review.** Both live jobs passed. Schedule and sensor previews passed with automation stopped.
+**Phase 6 — Data quality and reconciliation.** Five native checks are available in the manual `nyc311_quality_job`. See the [UI walkthrough](docs/data-quality-reconciliation.md).
 
 **Phase 5.6 passed isolated restart drills.** See the [Windows restart checklist](docs/jobs-schedules-sensors.md#windows-restart-checklist). Phase 5.7.3 subsequently restarted the local services with triggers stopped.
 
@@ -33,6 +33,10 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | urbanpulse_311 | 0.1.0 |
 
 ## 3. Completed milestones
+
+Phase 6 proof of concept implemented and validated offline on December 24, 2026.
+
+Phase 5 merged through [PR #7](https://github.com/raobhaskara/urbanpulse-311/pull/7).
 
 Phase 5.6 tested persistence, missed and interrupted ticks, heartbeat expiry, failure cursor replay, pending publication recovery and missing checkpoint detection.
 
@@ -100,6 +104,8 @@ Phase 5.1 added explicit asset jobs and offline job execution tests after Phase 
 
 ## 4. Current implementation status
 
+Phase 6 checks the latest committed incremental Parquet row count, Silver uniqueness, required values, closure chronology and eligible observation receipts. Checks are read-only and non-blocking. Existing jobs retain their previous execution plans.
+
 The local failure sensor records a sanitized category, run identity, available execution metadata and recovery guidance when invoked. It never requests a retry. Live daemon delivery remains unverified.
 
 The stopped sensor compares promoted daily pointers and committed incremental UUIDs and digests with DuckDB receipts. It requests one recovery job when work is pending and guards permit. Check maintenance, pending Bronze intent, open conflicts and the latest recovery job before manual repair. No live automation has been approved.
@@ -134,12 +140,13 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
-├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md}
+├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
 │   ├── __init__.py
 │   ├── definitions.py
+│   ├── checks.py
 │   ├── jobs.py
 │   ├── schedules.py
 │   ├── sensors.py
@@ -170,6 +177,7 @@ urbanpulse-311/
 │   ├── test_incremental_publication.py
 │   ├── test_immutable_io.py
 │   ├── test_silver.py
+│   ├── test_checks.py
 │   ├── test_jobs.py
 │   ├── test_schedules.py
 │   ├── test_sensors.py
@@ -208,8 +216,8 @@ urbanpulse-311/
 | Registered type | Count |
 | --- | ---: |
 | Assets | 4 |
-| Asset checks | 0 |
-| Jobs | 4 |
+| Asset checks | 5 |
+| Jobs | 5 |
 | Schedules | 2 |
 | Sensors | 2 |
 | Resources | 2 |
@@ -219,6 +227,10 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 6 SQL metadata follow-up (December 24, 2026 Pacific).** All five checks expose validation and investigation SQL on new evaluations. The owner reported an early-closure warning. The live records were not inspected. `uv run --locked --offline pytest -q tests/test_checks.py tests/test_definitions.py tests/test_jobs.py tests/test_sensors.py --tb=short --show-capture=no -x` passed 18 tests with one beta warning. Both SQL fields ran against passing and failing temporary fixtures. `uv run --offline --no-sync dg check defs` passed. The full-suite result below predates this enhancement.
+
+**Phase 6 (December 24, 2026 Pacific).** `uv run --offline --no-sync dg check defs` validated component YAML and loaded definitions. The focused suite passed 18 tests. `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 354 tests in 360.66 seconds with 32 warnings including Dagster beta and deprecation notices. Temporary fixtures verified all five passing and failing evaluations, the WARN severity, exclusion of superseded daily versions, missing receipts and a blocking ERROR stopping a downstream asset. The checks-only job made no HTTP requests or asset materializations in tests. Live data and UI results remain unverified.
 
 **Phase 5.7.4 (December 23, 2026 Pacific).** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 351 tests in 360.81 seconds with 23 warnings including Dagster beta and deprecation notices. `uv run --offline --no-sync dg check defs` validated component YAML and loaded all definitions. Read-only reconciliation verified three incremental manifests and matched three current daily and three committed incremental observations to Silver receipts. All 375,533 Silver keys were distinct. No observations were pending and no conflicts were open. This verifies local processing, not source completeness. Recurring dispatch and live failure delivery remain untested.
 
@@ -447,22 +459,24 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 10. Pending tasks
 
+- Defer daily partition footer checks, consistent snapshots with concurrent writes, trends, thresholds, scheduled quality checks and remediation.
+
 - Phase 12 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
 - Validate actual Windows sleep, launcher shutdown, daemon recovery and compute log capture under separate approval.
 - Investigate 363 closures before creation across 21 days, including 194 on November 30, without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Obtain push approval for Phase 5 mentor review before Phase 6 data quality and reconciliation. Defer extended uptime and restore drills.
+1. Review Phase 6 check results in the UI with existing local data. Defer extended uptime and restore drills.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-jobs-schedules-sensors` builds on `3027bac` (Phase 4 merge). Phase 5 implementation and tests are in `bb9ec6c`. Run `git log -1 --oneline` for the latest documentation revision.
+Branch `feature/nyc311-data-quality-reconciliation` starts at `1e2a3e8` (Phase 5 merge). Phase 6 implementation and tests are in `645f1b4`.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
 
 ## 13. Last updated date
 
-2026-12-23 (America/Los_Angeles).
+2026-12-24 (America/Los_Angeles).
