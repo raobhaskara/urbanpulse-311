@@ -1,0 +1,15 @@
+# Only application inputs belong in the build context.
+**
+!pyproject.toml
+!uv.lock
+!.streamlit/config.toml
+!config/dagster.yaml
+!scripts/initialize_instance.py
+!src/urbanpulse_311/**/*.py
+!src/urbanpulse_311/contracts/nyc311_schema.json
+!src/urbanpulse_311/defs/nyc311_source/defs.yaml
+!dashboard/**/*.py
+!analytics/dbt_project.yml
+!analytics/profiles.yml
+!analytics/models/**/*.sql
+!analytics/models/**/*.yml

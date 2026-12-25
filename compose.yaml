@@ -1,0 +1,47 @@
+name: urbanpulse311
+
+services:
+  dagster:
+    image: urbanpulse-311:phase9
+    build: .
+    pull_policy: never
+    init: true
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        python scripts/initialize_instance.py
+        exec dg dev --host 0.0.0.0 --port 3000
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - data:/runtime/data
+      - dagster_home:/runtime/dagster_home
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:3000/server_info', timeout=4).close()"]
+      interval: 15s
+      timeout: 6s
+      start_period: 45s
+      retries: 4
+    stop_grace_period: 45s
+
+  streamlit:
+    image: urbanpulse-311:phase9
+    pull_policy: never
+    init: true
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.headless=true"]
+    environment:
+      URBANPULSE_DAGSTER_GRAPHQL_URL: http://dagster:3000/graphql
+    ports:
+      - "127.0.0.1:8502:8501"
+    volumes:
+      - data:/runtime/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4).close()"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+
+volumes:
+  data:
+  dagster_home:

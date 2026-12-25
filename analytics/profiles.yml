@@ -4,6 +4,8 @@ analytics:
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('URBANPULSE_DATA_ROOT', '') or (env_var('USERPROFILE') ~ '/urbanpulse_runtime/data') }}/silver/nyc311.duckdb"
+      path: >-
+        {{ env_var('URBANPULSE_DATA_ROOT', '') or
+           ((env_var('USERPROFILE', '') or env_var('HOME')) ~ '/urbanpulse_runtime/data') }}/silver/nyc311.duckdb
       schema: gold
       threads: 1

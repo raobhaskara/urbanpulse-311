@@ -1,0 +1,55 @@
+name: UrbanPulse CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.13.17"
+          enable-cache: false
+
+      - name: Install Python and locked dependencies
+        run: |
+          uv python install 3.12
+          uv sync --locked --python 3.12
+
+      - name: Prepare isolated runtime
+        run: |
+          mkdir -p "$RUNNER_TEMP/data" "$RUNNER_TEMP/dagster_home"
+          cp config/dagster.yaml "$RUNNER_TEMP/dagster_home/"
+          echo "DAGSTER_HOME=$RUNNER_TEMP/dagster_home" >> "$GITHUB_ENV"
+          echo "URBANPULSE_DATA_ROOT=$RUNNER_TEMP/data" >> "$GITHUB_ENV"
+
+      - name: Generate dbt manifest
+        run: |
+          uv run --offline --no-sync dbt parse --no-partial-parse --project-dir analytics --profiles-dir analytics
+          test -s analytics/target/manifest.json
+
+      - name: Validate Dagster definitions
+        run: uv run --offline --no-sync dg check defs
+
+      - name: Run offline tests
+        run: uv run --offline --no-sync python -m pytest -q tests --tb=short --show-capture=no
+
+      - name: Validate Compose and build the image
+        run: |
+          docker compose config --quiet
+          docker build --tag urbanpulse-311:ci .
+          docker run --rm --network none urbanpulse-311:ci
