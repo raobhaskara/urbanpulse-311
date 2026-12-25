@@ -5,7 +5,8 @@ from datetime import UTC, datetime
 import httpx
 import streamlit as st
 
-ENDPOINT = "http://127.0.0.1:3000/graphql"
+from urbanpulse_311.runtime import dagster_graphql_url
+
 GOLD = ("stg_311_requests", "fct_311_requests", "mart_daily_requests",
         "mart_borough_summary", "mart_agency_performance")
 SILVER = "nyc311_silver_requests_current"
@@ -70,7 +71,7 @@ query Quality {
 
 def query(document: str) -> dict:
     with httpx.Client(timeout=6, trust_env=False) as client:
-        response = client.post(ENDPOINT, json={"query": document})
+        response = client.post(dagster_graphql_url(), json={"query": document})
         response.raise_for_status()
         payload = response.json()
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):

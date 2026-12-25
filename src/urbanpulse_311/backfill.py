@@ -10,11 +10,11 @@ import httpx
 from .concurrency import SILVER_POOL
 from .partitions import nyc311_daily_partitions
 from .resources.socrata import NYC_API_POOL
+from .runtime import dagster_graphql_url
 
 BRONZE = "nyc311_bronze_requests"
 SILVER = "nyc311_silver_requests_current"
 INITIAL_DAYS = 90
-ENDPOINT = "http://127.0.0.1:3000/graphql"
 
 PREFLIGHT = """
 query CheckBackfill($assets: [AssetKeyInput!]!, $pool: String!, $silverPool: String!) {
@@ -65,7 +65,7 @@ def completed_days(now: datetime, month: str | None = None) -> list[str]:
 
 
 def _query(client: httpx.Client, query: str, variables: dict[str, Any]) -> dict:
-    response = client.post(ENDPOINT, json={"query": query, "variables": variables})
+    response = client.post(dagster_graphql_url(), json={"query": query, "variables": variables})
     response.raise_for_status()
     result = response.json()
     if result.get("errors") or not result.get("data"):
