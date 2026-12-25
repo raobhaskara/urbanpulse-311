@@ -8,9 +8,11 @@ from dagster._core.execution.backfill import BulkActionStatus
 
 from .assets.bronze_incremental import nyc311_bronze_incremental
 from .assets.bronze_requests import nyc311_bronze_requests
+from .assets.dbt_analytics import dbt_analytics
 from .assets.silver_requests import nyc311_silver_requests_current
 from .concurrency import WRITER_TAG, WRITER_TAGS
 from .jobs import (
+    nyc311_analytics_job,
     nyc311_historical_job,
     nyc311_incremental_job,
     nyc311_silver_recovery_job,
@@ -18,11 +20,13 @@ from .jobs import (
 )
 
 WRITER_JOBS = {
+    nyc311_analytics_job.name,
     nyc311_historical_job.name,
     nyc311_incremental_job.name,
     nyc311_silver_recovery_job.name,
 }
 WRITER_ASSETS = {
+    *dbt_analytics.keys,
     nyc311_bronze_requests.key,
     nyc311_bronze_incremental.key,
     nyc311_silver_requests_current.key,

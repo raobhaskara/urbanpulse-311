@@ -4,6 +4,7 @@ import dagster as dg
 
 from .assets.bronze_incremental import nyc311_bronze_incremental
 from .assets.bronze_requests import nyc311_bronze_requests
+from .assets.dbt_analytics import dbt_analytics
 from .assets.silver_requests import nyc311_silver_requests_current
 from .assets.source_profile import nyc311_source_profile
 from .concurrency import WRITER_TAGS
@@ -38,11 +39,21 @@ nyc311_silver_recovery_job = dg.define_asset_job(
 
 nyc311_quality_job = dg.define_asset_job(
     "nyc311_quality_job",
-    selection=dg.AssetSelection.all_asset_checks(),
+    selection=dg.AssetSelection.checks_for_assets(
+        nyc311_bronze_incremental, nyc311_silver_requests_current,
+    ),
     description="Check local Bronze and Silver without materializing assets.",
 )
 
+nyc311_analytics_job = dg.define_asset_job(
+    "nyc311_analytics_job",
+    selection=dg.AssetSelection.assets(dbt_analytics),
+    description="Build Gold models and run dbt tests against existing Silver data.",
+    tags={**WRITER_TAGS, "urbanpulse/workload": "analytics"},
+)
+
 NYC311_JOBS = (
+    nyc311_analytics_job,
     nyc311_quality_job,
     nyc311_source_health_job,
     nyc311_incremental_job,

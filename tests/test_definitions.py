@@ -22,7 +22,7 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     project = defs()
     dg.Definitions.validate_loadable(project)
     assert {job.name for job in project.jobs} == {
-        "nyc311_quality_job", "nyc311_source_health_job", "nyc311_incremental_job",
+        "nyc311_analytics_job", "nyc311_quality_job", "nyc311_source_health_job", "nyc311_incremental_job",
         "nyc311_historical_job", "nyc311_silver_recovery_job",
     }
     assert len(project.asset_checks) == 5
@@ -45,6 +45,9 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     updates = dg.AssetKey("nyc311_bronze_incremental")
     assert {spec.key for spec in project.resolve_all_asset_specs()} == {
         key, bronze_key, silver_key, updates,
+        dg.AssetKey("stg_311_requests"), dg.AssetKey("fct_311_requests"),
+        dg.AssetKey("mart_daily_requests"), dg.AssetKey("mart_borough_summary"),
+        dg.AssetKey("mart_agency_performance"),
     }
     incremental = project.resolve_assets_def(updates)
     assert incremental.partitions_def is None
@@ -66,6 +69,6 @@ def test_profile_loads_offline(monkeypatch: pytest.MonkeyPatch) -> None:
     assert profile.is_executable
     assert profile.group_names_by_key[key] == "source_monitoring"
     assert "socrata" in profile.required_resource_keys
-    assert set(project.resources) == {"socrata", "bronze_parquet"}
+    assert set(project.resources) == {"socrata", "bronze_parquet", "dbt"}
     assert isinstance(project.resources["socrata"], SocrataResource)
     assert project.resources["socrata"]._client is None
