@@ -28,9 +28,21 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 | Implemented | Incremental Bronze extraction and DuckDB Silver upserts with offline integration tests |
 | Verified | [Isolated live incremental sync and replay](docs/incremental-ingestion-design.md#47-live-incremental-validation) |
 | Implemented | [Gold analytics with dbt and Dagster](docs/dbt-analytics.md) |
-| Planned | Cross-publication change validation, PostgreSQL and GitHub Actions |
+| Implemented | [Streamlit Business Analytics](docs/streamlit-dashboard.md) with read-only Gold queries, filters and Plotly charts |
+| Implemented | [Pipeline Health](docs/streamlit-dashboard.md#pipeline-health) with read-only Dagster GraphQL history and processing freshness |
+| Implemented | [Data Quality dashboard](docs/streamlit-dashboard.md#data-quality) with native and dbt evaluations, filters and diagnostic SQL |
+| Planned | Cross-publication validation and GitHub Actions |
 
 The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) defaults to stopped. When enabled, it logs recovery guidance in Dagster sensor ticks without submitting retries or sending external alerts.
+
+## Roadmap
+
+- Phase 8 — Local Streamlit and Plotly dashboard. Run `uv run streamlit run dashboard/app.py` from the repository root, then open [localhost:8501](http://localhost:8501). Start Dagster for Pipeline Health and Data Quality.
+- Phase 9 — CI/CD, Docker and deployment after approval.
+- Phase 10 — AI reliability agent.
+- Phase 11 — Performance benchmarks and résumé.
+
+SQLite, Dagster and DuckDB remain the storage and orchestration stack.
 
 ## Set up on Windows
 
