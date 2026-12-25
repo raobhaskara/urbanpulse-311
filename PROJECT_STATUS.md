@@ -1,5 +1,7 @@
 ﻿# UrbanPulse 311 project status
 
+**Phase 8.5 — Local dashboard review.** The owner confirmed Phase 7 mentor acceptance and removed PostgreSQL from scope. [Local startup](docs/streamlit-dashboard.md) opens live Gold analytics with three filters, five KPIs, three Plotly charts and an agency table. Pipeline Health reads local Dagster GraphQL with a 30-second cache. Data Quality shows applicable Dagster and dbt results with a 60-second cache. Phase 8 is local only. Public demo export is out of scope.
+
 **Phase 7.4 — Dagster analytics execution verified.** The owner confirmed mentor acceptance of Phase 6. Phase 7.2 has five models and nine configured dbt tests. The first Dagster build materialized five models and passed nine checks.
 
 **Phase 6 — Data quality and reconciliation.** Five native checks are available in the manual `nyc311_quality_job`. See the [UI walkthrough](docs/data-quality-reconciliation.md).
@@ -10,7 +12,7 @@
 
 **Phase 5.2 registers two UTC schedules, both stopped by default.** See [job boundaries](docs/jobs-schedules-sensors.md#51-explicit-asset-jobs) and [schedule controls](docs/jobs-schedules-sensors.md#52-schedules). **The [Silver catch-up sensor](docs/jobs-schedules-sensors.md#53-silver-catch-up-sensor) and [Phase 5.4 failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) both default to stopped.**
 
-**Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [mentor review](docs/incremental-ingestion-design.md#phase-48-mentor-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 12.
+**Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [mentor review](docs/incremental-ingestion-design.md#phase-48-mentor-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 11.
 
 **Phase 4.7 — Fresh incremental-only main runtime and replay verified. Live historical bootstrap reconciled. December 20 coverage remains provisional. The evidence below includes historical trials from before the development reset.** The owner reports mentor acceptance of Phases 2A, 2B and 3. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The change detection strategy is accepted. Its coverage remains under investigation.
 
@@ -32,6 +34,8 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | dbt Core | 1.12.8 |
 | dbt-duckdb | 1.12.0 |
 | dagster-dbt | 0.29.35 |
+| Streamlit | 1.69.0 |
+| Plotly | 7.3.0 |
 | HTTPX | 0.29.0 |
 | PyArrow | 26.0.1 |
 | pytest | 9.2.0 |
@@ -147,8 +151,10 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
+├── .streamlit/config.toml
+├── dashboard/{app.py,queries.py,dagster_api.py,views/}
 ├── analytics/{dbt_project.yml,profiles.yml,models/}
-├── docs/{dbt-analytics.md,source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
+├── docs/{streamlit-dashboard.md,dbt-analytics.md,source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
@@ -186,6 +192,10 @@ urbanpulse-311/
 │   ├── test_immutable_io.py
 │   ├── test_silver.py
 │   ├── test_checks.py
+│   ├── test_dashboard.py
+│   ├── test_dashboard_business.py
+│   ├── test_dashboard_health.py
+│   ├── test_dashboard_quality.py
 │   ├── test_dbt_analytics.py
 │   ├── test_jobs.py
 │   ├── test_schedules.py
@@ -216,7 +226,7 @@ urbanpulse-311/
 - `BronzeParquetIOManager` uses a local daily lock, full readback and atomic pointer publication. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
 - DuckDB 1.5.6 holds Silver current rows and processing receipts in a single transaction per observation. See [Phase 4.6](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state).
-- Phase 7 retains dbt Core and analytical modeling. PostgreSQL and CI remain future work.
+- Phase 8 uses Streamlit and Plotly with existing storage. Phase 9 covers CI/CD, Docker and deployment, Phase 10 the AI reliability agent and Phase 11 benchmarks and résumé work.
 
 - The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
@@ -236,6 +246,16 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 8.5 (December 25).** Improved daily chart spacing, status accents and failure severity labeling. Added a local demo walkthrough. `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 366 tests with 34 warnings in 433.21 seconds. `uv run --offline --no-sync dg check defs` validated YAML and loaded definitions with the backfill policy beta warning. Final browser styling remains unverified. No deployment.
+
+**Phase 8.4.** All ten offline dashboard tests passed in 22.50 seconds (`uv run --locked --offline pytest -q tests/test_dashboard.py tests/test_dashboard_business.py tests/test_dashboard_health.py tests/test_dashboard_quality.py --tb=short --show-capture=no` using the four explicit file paths in the walkthrough). Live read-only AppTest verified four native passes, one native warning and nine dbt passes. The saved closure evaluation reported 463 early closures and displayed both SQL blocks. No SQL or checks were rerun. The owner shared the browser view showing 13 passes, one closure warning and zero failures.
+
+**Phase 8.3.** `uv run --locked --offline pytest -q tests/test_dashboard.py tests/test_dashboard_business.py tests/test_dashboard_health.py --tb=short --show-capture=no` passed eight tests. Live read-only AppTest at 2026-12-25 07:25 UTC showed 22 successes, one failure and zero active runs across 23 recognized executions in the latest 50 instance runs. The chart and Gold detail table rendered. The owner shared the Pipeline Health browser view. The 48-hour threshold measures processing age. The Bronze search covers the latest 25 incremental materializations.
+
+**Phase 8.2.** `uv run --locked --offline pytest -q tests/test_dashboard.py tests/test_dashboard_business.py --tb=short --show-capture=no` passed six tests covering filters, navigation, cache refresh, writer contention, snapshot isolation, invalid modes, empty data and stale updates. A local AppTest run matched all five KPIs to an independent read-only Gold query. The 15 agencies reconciled to 385,506 requests. Coverage is partial across 2,520 represented dates. Browser sizing after the change awaits visual review.
+
+**Phase 8.1.** `uv run --locked --offline pytest -q tests/test_dashboard.py --tb=short --show-capture=no` passed two AppTest tests covering page navigation, unavailable metrics, snapshot labeling and invalid modes. The owner shared the initial browser view.
 
 **Phase 7.1 (December 24, 2026 Pacific).** The owner ran `uv run dbt --version` and `uv run dg check defs`, then `uv run dbt debug --profiles-dir .` in analytics. Definitions loaded, both YAML files validated and the connection to `nyc311.duckdb` succeeded with target `gold`.
 
@@ -362,7 +382,7 @@ Phase 4.8.1 on branch baseline `d8e840f` passed 17 offline Silver and definition
 
 Inspect [open conflicts](docs/incremental-ingestion-design.md#481-silver-conflict-recovery) before retrying Silver. If reporting failed, restore database write access and retry. Source timezone, publication marker reliability, changes arriving outside the overlap and deletion coverage remain unconfirmed.
 
-**Phase 4 review, December 22.** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 287 tests in 196.51 seconds with six Dagster deprecation warnings. `uv run --offline --no-sync dg check defs` validated all component YAML and definitions with the existing backfill policy beta warning. Live cross-publication business changes are deferred to Phase 12.
+**Phase 4 review, December 22.** `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 287 tests in 196.51 seconds with six Dagster deprecation warnings. `uv run --offline --no-sync dg check defs` validated all component YAML and definitions with the existing backfill policy beta warning. Live cross-publication business changes are deferred to Phase 11.
 
 **December 22 publication check before Phase 4.8.2.** The incremental asset checks the last verified publication before fetching pages. A matching marker, schema and overlap allow a skip for 24 hours. See [current run controls](docs/partitions-backfills.md#manual-incremental-bronze). All 46 targeted offline tests passed across incremental extraction, publication, checkpoints, Silver and definitions. dg check defs passed with the existing beta warning. Verified local marker 1797906738 and reloaded Dagster. Live skip validation remains pending.
 
@@ -480,22 +500,22 @@ The restart test was manual. This review did not repeat it or establish current 
 
 - Defer daily partition footer checks, consistent snapshots with concurrent writes, trends, thresholds, scheduled quality checks and remediation.
 
-- Phase 12 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
+- Phase 11 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
 - Validate actual Windows sleep, launcher shutdown, daemon recovery and compute log capture under separate approval.
 - Investigate 363 closures before creation across 21 days, including 194 on November 30, without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Obtain push approval for Phase 7 mentor review. Defer extended uptime and restore drills.
+1. Review the local dashboard before closing Phase 8. Defer extended uptime and restore drills.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-dbt-analytics` starts at `c987b60` (Phase 6 merge). Local commits `087d634` and `510f4d4` contain the dbt project and Dagster integration, respectively.
+Branch `feature/nyc311-streamlit-dashboard` starts at `dd3988b` (Phase 7 merge, PR #9). Phase 8 changes are local.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
 
 ## 13. Last updated date
 
-2026-12-24 (America/Los_Angeles).
+2026-12-25 (America/Los_Angeles).

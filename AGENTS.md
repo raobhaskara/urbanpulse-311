@@ -7,6 +7,7 @@ public data.
 
 ## Technology Stack
 - DuckDB for Phase 4 Silver current state and processing receipts
+- Streamlit and Plotly for the dashboard
 - Python 3.12
 - uv for dependency management
 - Dagster OSS
@@ -17,7 +18,7 @@ public data.
 
 Planned technologies
 
-- PostgreSQL in later phases
+- CI/CD and Docker
 - GitHub Actions
 
 ## Development Approach
@@ -49,6 +50,17 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
+
+Phase 8.5 covers final review of the local Streamlit dashboard. Distinguish
+incremental job success from published or recovered Bronze data. Keep missing
+results separate from violations and failure severity separate from the
+actual check result. Keep the UI separate from Dagster discovery. Use short
+read-only DuckDB connections and supported Dagster APIs. Keep Streamlit bound to localhost. Never expose runtime paths,
+secrets or raw logs. No public deployment without approval. PostgreSQL is
+out of scope. Phase 9 covers CI/CD, Docker and deployment, Phase 10 the AI
+reliability agent and Phase 11 benchmarks and résumé work.
+
+## Phase 7 safeguards
 
 Phase 7.1 configured analytics/profiles.yml for the existing DuckDB file.
 The owner runs dbt manually from analytics with --profiles-dir .
@@ -107,7 +119,7 @@ Phase 4.8.8 requires checkpoint-chain and latest publication validation
 before any fresh incremental API read. force_refresh overrides only the
 optional metadata skip. Preserve pending recovery first. Phase 5 covers
 jobs, schedules and sensors. Defer live cross-publication validation of
-business-field changes to Phase 12.
+business-field changes to Phase 11.
 Default the initial scan to midnight UTC 14 days before launch. Reuse the committed floor on subsequent runs. The old daily
 archive and isolated trial data were deleted. See docs/partitions-backfills.md.
 Backfill waupkvcf and Silver reconciliation succeeded. Treat December 20
