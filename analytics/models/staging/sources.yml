@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: nyc311
+    schema: main
+    tables:
+      - name: silver_311_current
+        description: "Current state of each NYC 311 service request, maintained by Dagster."
+        config:
+          meta:
+            dagster:
+              asset_key: ["nyc311_silver_requests_current"]

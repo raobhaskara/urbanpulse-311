@@ -1,5 +1,7 @@
 ﻿# UrbanPulse 311 project status
 
+**Phase 7.4 — Dagster analytics execution verified.** The owner confirmed mentor acceptance of Phase 6. Phase 7.2 has five models and nine configured dbt tests. The first Dagster build materialized five models and passed nine checks.
+
 **Phase 6 — Data quality and reconciliation.** Five native checks are available in the manual `nyc311_quality_job`. See the [UI walkthrough](docs/data-quality-reconciliation.md).
 
 **Phase 5.6 passed isolated restart drills.** See the [Windows restart checklist](docs/jobs-schedules-sensors.md#windows-restart-checklist). Phase 5.7.3 subsequently restarted the local services with triggers stopped.
@@ -27,12 +29,17 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | Dagster OSS | 1.13.35 |
 | dagster-dg-cli | 1.13.35 |
 | dagster-webserver | 1.13.35 |
+| dbt Core | 1.12.8 |
+| dbt-duckdb | 1.12.0 |
+| dagster-dbt | 0.29.35 |
 | HTTPX | 0.29.0 |
 | PyArrow | 26.0.1 |
 | pytest | 9.2.0 |
 | urbanpulse_311 | 0.1.0 |
 
 ## 3. Completed milestones
+
+Phase 6 merged through PR #8. Phase 7.1 added the dbt dependencies and initialized `analytics/` with a project-local DuckDB profile.
 
 Phase 6 proof of concept implemented and validated offline on December 24, 2026.
 
@@ -140,7 +147,8 @@ urbanpulse-311/
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
-├── docs/{source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
+├── analytics/{dbt_project.yml,profiles.yml,models/}
+├── docs/{dbt-analytics.md,source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
 ├── src/urbanpulse_311/
@@ -154,7 +162,7 @@ urbanpulse-311/
 │   ├── concurrency.py
 │   ├── partitions.py
 │   ├── backfill.py
-│   ├── assets/{__init__.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
+│   ├── assets/{__init__.py,dbt_analytics.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
 │   ├── components/{__init__.py,socrata_profile_component.py}
 │   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py,manifest.py}
 │   ├── extraction/{__init__.py,incremental.py,nyc311.py}
@@ -178,6 +186,7 @@ urbanpulse-311/
 │   ├── test_immutable_io.py
 │   ├── test_silver.py
 │   ├── test_checks.py
+│   ├── test_dbt_analytics.py
 │   ├── test_jobs.py
 │   ├── test_schedules.py
 │   ├── test_sensors.py
@@ -215,18 +224,28 @@ urbanpulse-311/
 
 | Registered type | Count |
 | --- | ---: |
-| Assets | 4 |
-| Asset checks | 5 |
-| Jobs | 5 |
+| Assets | 9 |
+| Asset checks | 14 |
+| Jobs | 6 |
 | Schedules | 2 |
 | Sensors | 2 |
-| Resources | 2 |
+| Resources | 3 |
 
 `nyc311_bronze_incremental` is an unpartitioned Bronze asset with profile lineage and the nyc311_api pool. It publishes separate incremental observations. Silver depends on both Bronze assets and applies pending observations in daily then incremental order.
 
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 7.1 (December 24, 2026 Pacific).** The owner ran `uv run dbt --version` and `uv run dg check defs`, then `uv run dbt debug --profiles-dir .` in analytics. Definitions loaded, both YAML files validated and the connection to `nyc311.duckdb` succeeded with target `gold`.
+
+**Phase 7.2 complete.** The owner queried `main.silver_311_current` directly and through `source()` with `dbt show`. Both returned 385,506 rows. The owner previewed five rows and dbt successfully created `gold.stg_311_requests` as a view. The fact model SQL uses `ref()` and preserves early closures while excluding them from resolution hours. The owner confirmed creation of `gold.fct_311_requests`. The daily mart SQL groups requests by creation date and counts status at fact refresh. The owner reported successful daily mart validation. The owner reported successful borough and agency builds. The borough preview summed to 385,506 requests. Nine `unique` and `not_null` tests are defined in `analytics/models/schema.yml`. The saved `analytics/target/run_results.json` confirmed all five not-null tests and four uniqueness tests passed with zero failures.
+
+**Phase 7.3 complete.** The owner ran `uv run dbt build --profiles-dir .` from `analytics`. Matching invocation IDs in `target/run_results.json` and `target/manifest.json` verified one view, four tables and nine passing tests in 2.06 seconds. The manifest links staging to the Silver source, the fact to staging and all three marts to the fact. The source declares `nyc311_silver_requests_current`.
+
+**Phase 7 final cleanup.** `GoldTranslator` assigns the five dbt models to `gold`. The full `uv run --locked --offline pytest -q --tb=short --show-capture=no` suite passed 356 tests in 400.57 seconds with 34 warnings including Dagster beta and deprecation notices. Tests verified grouping, Silver lineage, writer controls and check selection. `uv run --offline --no-sync dg check defs` validated component YAML and loaded definitions. Reload the code location to see the new group.
+
+**Phase 7.4 live validation.** In-memory execution of the offline registry and both graph tests passed with Dagster beta warnings. The dbt source resolves to the existing Silver key. The analytics job selects five models and nine checks with the shared writer tag and pool. The quality job selects only five native checks. The owner confirmed CLI validation and shared the connected lineage graph. Dagster run `d7b7a7a3-4853-460d-8645-502377d82d05` succeeded with one step, five Gold materializations and nine successful check evaluations. The matching dbt build reported 2.72 seconds. The live build preceded the display group change. See the [walkthrough](docs/dbt-analytics.md).
 
 **Phase 6 SQL metadata follow-up (December 24, 2026 Pacific).** All five checks expose validation and investigation SQL on new evaluations. The owner reported an early-closure warning. The live records were not inspected. `uv run --locked --offline pytest -q tests/test_checks.py tests/test_definitions.py tests/test_jobs.py tests/test_sensors.py --tb=short --show-capture=no -x` passed 18 tests with one beta warning. Both SQL fields ran against passing and failing temporary fixtures. `uv run --offline --no-sync dg check defs` passed. The full-suite result below predates this enhancement.
 
@@ -467,12 +486,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Review Phase 6 check results in the UI with existing local data. Defer extended uptime and restore drills.
+1. Obtain push approval for Phase 7 mentor review. Defer extended uptime and restore drills.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-data-quality-reconciliation` starts at `1e2a3e8` (Phase 5 merge). Phase 6 implementation and tests are in `645f1b4`.
+Branch `feature/nyc311-dbt-analytics` starts at `c987b60` (Phase 6 merge). Local commits `087d634` and `510f4d4` contain the dbt project and Dagster integration, respectively.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

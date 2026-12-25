@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: stg_311_requests
+    description: "Current Silver requests with parsed timestamps and normalized text."
+    columns:
+      - name: unique_key
+        data_tests:
+          - not_null
+
+  - name: fct_311_requests
+    description: "One row per request with current status and valid resolution hours."
+    columns:
+      - name: unique_key
+        data_tests:
+          - unique
+          - not_null
+
+  - name: mart_daily_requests
+    description: "Requests grouped by creation date with status at fact refresh."
+    columns:
+      - name: request_date
+        data_tests:
+          - unique
+          - not_null
+
+  - name: mart_borough_summary
+    description: "Request counts by borough for the loaded dataset."
+    columns:
+      - name: borough
+        data_tests:
+          - unique
+          - not_null
+
+  - name: mart_agency_performance
+    description: "Request counts and average valid resolution hours by agency."
+    columns:
+      - name: agency
+        data_tests:
+          - unique
+          - not_null

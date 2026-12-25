@@ -1,9 +1,11 @@
 """Register NYC 311 assets without contacting Socrata during discovery."""
 
 import dagster as dg
+from dagster_dbt import DbtCliResource
 
 from urbanpulse_311.assets.bronze_incremental import nyc311_bronze_incremental
 from urbanpulse_311.assets.bronze_requests import nyc311_bronze_requests
+from urbanpulse_311.assets.dbt_analytics import analytics_project, dbt_analytics
 from urbanpulse_311.assets.silver_requests import nyc311_silver_requests_current
 from urbanpulse_311.assets.source_profile import nyc311_source_profile
 from urbanpulse_311.checks import NYC311_CHECKS
@@ -26,7 +28,11 @@ class SocrataProfileComponent(dg.Component, dg.Model, dg.Resolvable):
             sensors=[nyc311_silver_catchup_sensor, nyc311_run_failure_sensor],
             assets=[
                 nyc311_source_profile, nyc311_bronze_requests,
-                nyc311_bronze_incremental, nyc311_silver_requests_current,
+                nyc311_bronze_incremental, nyc311_silver_requests_current, dbt_analytics,
             ],
-            resources={"socrata": SocrataResource(), "bronze_parquet": BronzeParquetIOManager()},
+            resources={
+                "socrata": SocrataResource(),
+                "bronze_parquet": BronzeParquetIOManager(),
+                "dbt": DbtCliResource(project_dir=analytics_project),
+            },
         )

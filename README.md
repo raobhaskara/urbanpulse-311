@@ -27,7 +27,8 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 | Implemented | Bounded daily extraction and PyArrow Parquet IO manager with offline integration tests |
 | Implemented | Incremental Bronze extraction and DuckDB Silver upserts with offline integration tests |
 | Verified | [Isolated live incremental sync and replay](docs/incremental-ingestion-design.md#47-live-incremental-validation) |
-| Planned | Cross-publication change validation, dbt Core transformations, PostgreSQL and GitHub Actions |
+| Implemented | [Gold analytics with dbt and Dagster](docs/dbt-analytics.md) |
+| Planned | Cross-publication change validation, PostgreSQL and GitHub Actions |
 
 The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) defaults to stopped. When enabled, it logs recovery guidance in Dagster sensor ticks without submitting retries or sending external alerts.
 
@@ -62,6 +63,12 @@ uv sync --locked
 uv run python --version
 uv run dg --version
 uv run dagster --version
+```
+
+Generate the local dbt manifest before running Dagster or tests. Repeat after changing dbt definitions. See the [analytics walkthrough](docs/dbt-analytics.md).
+
+```powershell
+uv run dbt parse --project-dir analytics --profiles-dir analytics
 ```
 
 ## Validate the project
