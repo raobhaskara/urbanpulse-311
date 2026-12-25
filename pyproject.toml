@@ -9,7 +9,9 @@ dependencies = [
     "dbt-duckdb==1.12.0",
     "duckdb>=1.4,<2",
     "httpx>=0.29.0",
+    "plotly>=7.3.0",
     "pyarrow>=26.0.1",
+    "streamlit>=1.69.0",
 ]
 
 [dependency-groups]

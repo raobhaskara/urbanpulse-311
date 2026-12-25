@@ -1,0 +1,25 @@
+[server]
+address = "127.0.0.1"
+port = 8501
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#00796D"
+backgroundColor = "#F5F8FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#142C43"
+borderColor = "#D8E3EA"
+
+[theme.sidebar]
+backgroundColor = "#102B43"
+secondaryBackgroundColor = "#203F57"
+textColor = "#F1F7FA"
+primaryColor = "#58DFCA"
+borderColor = "#375268"
