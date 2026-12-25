@@ -10,6 +10,7 @@ public data.
 - Python 3.12
 - uv for dependency management
 - Dagster OSS
+- dbt Core, dbt-duckdb and dagster-dbt for Phase 7 analytics
 - HTTPX for bounded Socrata reads
 - PyArrow for the Bronze contract and local Parquet storage
 - pytest for offline resource, contract and asset tests
@@ -17,7 +18,6 @@ public data.
 Planned technologies
 
 - PostgreSQL in later phases
-- dbt Core
 - GitHub Actions
 
 ## Development Approach
@@ -49,6 +49,20 @@ sensors, asset checks, retries, concurrency,
 observability and deployment.
 
 ## Current Phase
+
+Phase 7.1 configured analytics/profiles.yml for the existing DuckDB file.
+The owner runs dbt manually from analytics with --profiles-dir .
+Keep Silver in main and target gold. Avoid concurrent Silver and dbt writers.
+Phase 7.2 registered Silver and built the staging view and fact table.
+Phase 7.3 verified a manual `dbt build` of all five models and nine tests.
+Phase 7.4 registered the manual analytics job. Offline graph checks passed.
+The owner validated the CLI and ran the analytics job successfully. Generate the ignored
+manifest before discovery on a fresh checkout (docs/dbt-analytics.md).
+Phase 7 cleanup passed 356 offline tests and definition validation.
+Keep dbt models in the gold group. Preserve the Silver asset key, shared writer
+pool and five native quality checks.
+
+## Phase 6 safeguards
 
 Phase 6 uses five non-blocking native asset checks and a manual checks-only
 job. Keep validation read-only, use synthetic failures and preserve the
