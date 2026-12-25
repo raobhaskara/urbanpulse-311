@@ -1,8 +1,23 @@
 # UrbanPulse 311
 
-UrbanPulse 311 aims to make NYC 311 service requests easier to analyze by building a reproducible pipeline from public records to municipal service metrics.
+UrbanPulse 311 turns NYC 311 service requests into municipal service metrics. Dagster orchestrates daily backfills and incremental API reads, Bronze stores Parquet observations, DuckDB maintains Silver current state, and dbt builds Gold models for Streamlit.
 
-The [active development runtime](docs/partitions-backfills.md#incremental-only-development-reset) started fresh with 203,023 incremental records. The old 90-day baseline and trial data were deleted.
+## Run with Docker
+
+With Docker Desktop running Linux containers (Engine 28 or later), run these commands from the repository root.
+
+```powershell
+docker compose build dagster
+docker compose up -d --wait --wait-timeout 150
+```
+
+Open [Dagster](http://127.0.0.1:3001) and [Streamlit](http://127.0.0.1:8502). A fresh checkout starts with empty volumes and stopped automation. Follow the [first-run guide](docs/docker-deployment.md#first-run-with-empty-volumes) to populate the dashboard. Use `docker compose down` to remove containers while retaining local data.
+
+The [recorded Docker demonstration](docs/docker-deployment.md#phase-94-live-demonstration) reconciled 15,248 distinct requests across Silver and Gold. Six jobs succeeded. Thirteen checks passed and one warned about seven closure dates before creation. This sample covers a subset of NYC records.
+
+## Development history and manual operations
+
+The separate [Windows development runtime](docs/partitions-backfills.md#incremental-only-development-reset) started with 203,023 incremental records after an earlier reset.
 
 **Phase 5.1 · Manual jobs.** See [job selection and launch guidance](docs/jobs-schedules-sensors.md#51-explicit-asset-jobs). [Phase 5.2 schedules](docs/jobs-schedules-sensors.md#52-schedules) are stopped by default. The incremental job is configured for every two hours and source health for every six hours in UTC. The [Silver catch-up sensor](docs/jobs-schedules-sensors.md#53-silver-catch-up-sensor) defaults to stopped and checks pending observations at a minimum interval of five minutes when enabled.
 
@@ -31,18 +46,25 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 | Implemented | [Streamlit Business Analytics](docs/streamlit-dashboard.md) with read-only Gold queries, filters and Plotly charts |
 | Implemented | [Pipeline Health](docs/streamlit-dashboard.md#pipeline-health) with read-only Dagster GraphQL history and processing freshness |
 | Implemented | [Data Quality dashboard](docs/streamlit-dashboard.md#data-quality) with native and dbt evaluations, filters and diagnostic SQL |
-| Planned | Cross-publication validation and GitHub Actions |
+| Implemented | [GitHub Actions workflow](.github/workflows/ci.yml) for locked installs, manifest generation, definition checks, tests and Docker validation |
+| Planned | Cross-publication validation |
 
 The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) defaults to stopped. When enabled, it logs recovery guidance in Dagster sensor ticks without submitting retries or sending external alerts.
 
 ## Roadmap
 
 - Phase 8 — Local Streamlit and Plotly dashboard. Run `uv run streamlit run dashboard/app.py` from the repository root, then open [localhost:8501](http://localhost:8501). Start Dagster for Pipeline Health and Data Quality.
-- Phase 9 — CI/CD, Docker and deployment after approval.
+- Phase 9 — [Start Docker Compose](docs/docker-deployment.md#start-both-services) for isolated Dagster (port 3001) and Streamlit (port 8502). The [live demonstration](docs/docker-deployment.md#phase-94-live-demonstration) verified 15,248 requests through Gold and persistence across container recreation. Demo data stays in local volumes. [CI](docs/docker-deployment.md#github-actions-ci) validates branch pushes and pull requests into `main`.
 - Phase 10 — AI reliability agent.
-- Phase 11 — Performance benchmarks and résumé.
+- Phase 11 — Performance benchmarks, portfolio video and résumé.
 
 SQLite, Dagster and DuckDB remain the storage and orchestration stack.
+
+## Runtime settings
+
+Existing Windows startup commands work without new settings. For an explicit data directory, set `URBANPULSE_DATA_ROOT` to the same absolute path for ingestion, dbt and Streamlit. Otherwise Python uses the home directory and dbt checks `USERPROFILE` then `HOME` for the default `urbanpulse_runtime/data` directory.
+
+The dashboard and manual backfill client use `http://127.0.0.1:3000/graphql` by default. Set `URBANPULSE_DAGSTER_GRAPHQL_URL` in the process environment before startup to target a trusted Dagster instance. This also determines where an explicitly launched backfill runs. See [runtime configuration](docs/docker-deployment.md).
 
 ## Set up on Windows
 

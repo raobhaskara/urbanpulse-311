@@ -1,6 +1,10 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 8.5 — Local dashboard review.** The owner confirmed Phase 7 mentor acceptance and removed PostgreSQL from scope. [Local startup](docs/streamlit-dashboard.md) opens live Gold analytics with three filters, five KPIs, three Plotly charts and an agency table. Pipeline Health reads local Dagster GraphQL with a 30-second cache. Data Quality shows applicable Dagster and dbt results with a 60-second cache. Phase 8 is local only. Public demo export is out of scope.
+**Phase 9.6 — Local review complete.** The [first-run guide](docs/docker-deployment.md#first-run-with-empty-volumes) distinguishes empty volumes from the recorded demonstration. The [workflow](.github/workflows/ci.yml) is local. Hosted validation requires an approved push. See the [CI walkthrough](docs/docker-deployment.md#github-actions-ci).
+
+**Phase 9.4 — Live Docker demonstration verified.** The [Docker walkthrough](docs/docker-deployment.md#phase-94-live-demonstration) records the sample window, checkpoint and dashboard results.
+
+**Phase 9.1 — Runtime configuration.** The owner confirmed Phase 8 mentor acceptance. The dashboard and backfill CLI share a configurable Dagster GraphQL URL. The dbt profile supports Linux HOME and preserves the Windows default. The repository and demonstration video are the primary portfolio deliverables.
 
 **Phase 7.4 — Dagster analytics execution verified.** The owner confirmed mentor acceptance of Phase 6. Phase 7.2 has five models and nine configured dbt tests. The first Dagster build materialized five models and passed nine checks.
 
@@ -41,7 +45,21 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | pytest | 9.2.0 |
 | urbanpulse_311 | 0.1.0 |
 
+The isolated Linux image used Python 3.12.16. Phase 9.3 verified Docker Engine 29.9.3 and Compose 5.7.0 on the host.
+
 ## 3. Completed milestones
+
+Phase 9.6 reviewed the local changes, documented fresh startup and rechecked the running demonstration and CI image.
+
+Phase 9.5 implemented one read-only CI job for branch pushes and pull requests into main. Local Linux verification passed. No hosted result yet.
+
+Phase 9.4 completed six named jobs, checked all three dashboard pages and verified persistence across container recreation.
+
+Phase 9.3 verified two local services and persistent named volumes without mounting Windows runtime data.
+
+Phase 9.2 built a non-root Linux image with locked dependencies and a fresh dbt manifest.
+
+Phase 8 merged through PR #10. The [local dashboard](docs/streamlit-dashboard.md) covers analytics, pipeline health and data quality.
 
 Phase 6 merged through PR #8. Phase 7.1 added the dbt dependencies and initialized `analytics/` with a project-local DuckDB profile.
 
@@ -145,15 +163,20 @@ Local working tree, excluding Git internals, caches and the ignored virtual envi
 urbanpulse-311/
 ├── .env.example
 ├── .gitignore
+├── .github/workflows/ci.yml
 ├── .python-version
 ├── AGENTS.md
 ├── LICENSE
+├── Dockerfile
+├── compose.yaml
+├── .dockerignore
 ├── PROJECT_STATUS.md
 ├── README.md
 ├── config/dagster.yaml
 ├── .streamlit/config.toml
 ├── dashboard/{app.py,queries.py,dagster_api.py,views/}
 ├── analytics/{dbt_project.yml,profiles.yml,models/}
+├── docs/docker-deployment.md
 ├── docs/{streamlit-dashboard.md,dbt-analytics.md,source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
@@ -168,6 +191,7 @@ urbanpulse-311/
 │   ├── concurrency.py
 │   ├── partitions.py
 │   ├── backfill.py
+│   ├── runtime.py
 │   ├── assets/{__init__.py,dbt_analytics.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
 │   ├── components/{__init__.py,socrata_profile_component.py}
 │   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py,manifest.py}
@@ -179,6 +203,7 @@ urbanpulse-311/
 │       ├── __init__.py
 │       └── nyc311_source/defs.yaml
 ├── tests/
+│   ├── test_runtime_config.py
 │   ├── __init__.py
 │   ├── conftest.py
 │   ├── fixtures/{socrata_metadata.json,socrata_sample.json,bronze_pages.json}
@@ -226,7 +251,7 @@ urbanpulse-311/
 - `BronzeParquetIOManager` uses a local daily lock, full readback and atomic pointer publication. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
 - DuckDB 1.5.6 holds Silver current rows and processing receipts in a single transaction per observation. See [Phase 4.6](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state).
-- Phase 8 uses Streamlit and Plotly with existing storage. Phase 9 covers CI/CD, Docker and deployment, Phase 10 the AI reliability agent and Phase 11 benchmarks and résumé work.
+- Phase 9 covers Docker and GitHub Actions CI. Public hosting is outside scope. Phase 10 covers the AI reliability agent and Phase 11 covers benchmarks, video and résumé work.
 
 - The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
@@ -246,6 +271,20 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 9.6, December 25, 2026.** Compose configuration, actionlint and the offline CI image definition check passed. Dagster emitted its existing backfill policy beta warning. Both loopback services were healthy. Mount inspection confirmed named volumes and read-only Streamlit access. Read-only queries confirmed six successes, two stopped schedules, two stopped sensors, two Silver receipts, 15,248 rows each in Silver and Gold facts, 13 passing checks and one warning. No additional ingestion or container recreation was needed. The 373-test result below is from Phase 9.5.
+
+**Phase 9.5, December 25, 2026.** actionlint 1.7.9 and `docker compose config --quiet` passed. The local `urbanpulse-311:ci` build reused cached layers and its offline default definition check passed. A disposable Linux container with networking disabled and only the tests directory mounted read-only ran a fresh dbt parse, validated Dagster YAML and definitions, and passed 373 tests with 34 warnings in 230.31 seconds using `uv run --offline --no-sync python -m pytest -q tests --tb=short --show-capture=no`. The GitHub runner checkout, setup actions and fresh hosted dependency install have not run.
+
+**Phase 9.4, December 25, 2026.** All six Docker jobs succeeded sequentially. December 11 produced 11,212 daily rows. The incremental window [02:50:00, 17:29:42) UTC on December 25 added 4,036 keys. Generation 1 watermark was 02:51:00.970 UTC. Two receipts reconciled to 15,248 unique Silver rows, 15,248 facts and matching summed totals in all three marts. All nine dbt tests passed. Four native checks passed and seven early closures triggered one warning. The narrow sample exercised inserts only. No existing-key updates or full source coverage were demonstrated.
+
+Before and after `docker compose up -d --force-recreate --wait --wait-timeout 150`, SHA-256 digests matched for sorted data-file contents and for the six run IDs, job names and statuses. Streamlit AppTest navigated all three pages both times with matching results. No browser visual review was performed. Both services remained healthy. No triggers were enabled.
+
+**Phase 9.3, December 25, 2026.** Docker Engine 29.9.3 and Compose 5.7.0. `docker compose config --quiet` and `docker compose up -d --wait --wait-timeout 120` passed. Windows already used 3000 and 8501. Docker loopback probes on 3001 and 8502 returned HTTP 200. Streamlit queried Dagster over the Compose network and found the expected assets, two stopped schedules and two stopped sensors. Mount inspection confirmed read-only dashboard data access. Startup verified one API and one Silver writer slot. After `docker compose up -d --force-recreate --wait --wait-timeout 150`, both services were healthy, both volume markers survived and were removed, the writer queue limit was verified and run count was zero. Persistence of actual ingestion outputs remains untested.
+
+**Phase 9.2, December 25, 2026.** Docker Desktop built `urbanpulse-311:phase9` (local image ID prefix `75900844b49b`, linux/amd64, Python 3.12.16, 1,148,178,375 bytes). The rebuild reused dependency layers. `docker run --rm --network none urbanpulse-311:phase9` passed component YAML and definition checks with the existing backfill policy beta warning. A second disposable container verified the non-root user, writable runtime directories, matching instance configuration, empty data directory, dashboard imports and five models and nine tests in the manifest. No dbt models or tests ran. No host mounts or published ports. The owner reported Engine 27.2.0. Recheck the engine before publishing ports.
+
+**Phase 9.1, December 25, 2026.** Windows validation passed 31 focused tests with 15 warnings in 67.48s using `uv run --locked --offline pytest -q` on runtime configuration, all four dashboard modules, dbt analytics and backfill tests. HTTP calls were mocked. The dbt renderer handled explicit roots, Windows profiles and simulated Linux HOME. A separate `dbt parse --no-partial-parse` generated a temporary manifest. `uv run --offline --no-sync dg check defs` validated YAML and loaded definitions against the existing project manifest. Docker CLI 27.2.0 and Compose 2.29.2 were detected during planning. The Linux engine was unreachable then. Linux execution remains unverified.
 
 **Phase 8.5 (December 25).** Improved daily chart spacing, status accents and failure severity labeling. Added a local demo walkthrough. `uv run --locked --offline pytest -q --tb=short --show-capture=no` passed 366 tests with 34 warnings in 433.21 seconds. `uv run --offline --no-sync dg check defs` validated YAML and loaded definitions with the backfill policy beta warning. Final browser styling remains unverified. No deployment.
 
@@ -506,12 +545,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Review the local dashboard before closing Phase 8. Defer extended uptime and restore drills.
+1. Review Phase 9 for staging and commits. After an approved push, verify the hosted CI run against the pushed commit.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-streamlit-dashboard` starts at `dd3988b` (Phase 7 merge, PR #9). Phase 8 changes are local.
+Branch `feature/nyc311-docker-cicclrar` starts at `445d4f0` (Phase 8 merge, PR #10). Phase 9.1 through 9.6 changes are local.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

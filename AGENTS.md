@@ -16,10 +16,8 @@ public data.
 - PyArrow for the Bronze contract and local Parquet storage
 - pytest for offline resource, contract and asset tests
 
-Planned technologies
-
-- CI/CD and Docker
-- GitHub Actions
+- Docker and Docker Compose
+- GitHub Actions CI
 
 ## Development Approach
 - Act as a senior data engineering mentor.
@@ -51,13 +49,27 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 8.5 covers final review of the local Streamlit dashboard. Distinguish
+Phase 9.6 completed local validation. Hosted CI awaits an approved push.
+Keep recorded sample counts separate from fresh checkout behavior. Keep Docker
+Dagster on host loopback port 3001 and Streamlit on 8502 to coexist
+with Windows. The Docker checkpoint starts at 2026-12-25T02:50:00Z.
+The sample demonstrated inserts only. Keep triggers stopped and obtain
+separate approval for further live runs. Phase 9.5 adds the GitHub Actions
+workflow. Keep CI on locked dependencies. Record hosted results only after verifying
+the workflow run for the pushed revision.
+Keep the Docker build context allowlisted and generate the dbt manifest
+before discovery. Preserve the read-only dashboard mount.
+Preserve Windows defaults. Keep Docker volumes isolated from host runtime
+data and CI independent of live NYC requests and private settings. Obtain
+approval before building images, launching services or running live ingestion.
+The portfolio deliverables are the GitHub repository and demonstration video.
+Public hosting is outside Phase 9. Distinguish
 incremental job success from published or recovered Bronze data. Keep missing
 results separate from violations and failure severity separate from the
 actual check result. Keep the UI separate from Dagster discovery. Use short
 read-only DuckDB connections and supported Dagster APIs. Keep Streamlit bound to localhost. Never expose runtime paths,
 secrets or raw logs. No public deployment without approval. PostgreSQL is
-out of scope. Phase 9 covers CI/CD, Docker and deployment, Phase 10 the AI
+out of scope. Phase 9 covers Docker and GitHub Actions CI, Phase 10 the AI
 reliability agent and Phase 11 benchmarks and résumé work.
 
 ## Phase 7 safeguards
