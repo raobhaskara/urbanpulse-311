@@ -15,6 +15,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+ai = [
+    "pydantic>=2,<3",
+    "strands-agents[ollama]>=1.71.0",
+]
 dev = [
     "dagster-dg-cli",
     "dagster-webserver",
