@@ -1,5 +1,138 @@
 # UrbanPulse 311 agent and tools
 
+## Phase 10.4.5 · One Streamlit conversation
+
+The [AI Assistant](streamlit-dashboard.md#ai-assistant) enables the same six tools
+as the terminal. The dropdowns draft questions. The model selects tools from
+the submitted text. Use **Show technical details** to inspect saved evidence.
+
+## Phase 10.4.4 · Dynamic tool selection in the terminal
+
+Start the local Dagster webserver. From the repository root run
+
+```powershell
+uv run --locked --group ai python -m urbanpulse_311.agent.analytics "Is my pipeline data fresh? Check Bronze, Silver and Gold."
+```
+
+The model sees six tool descriptions. Strands executes a selected tool and
+returns its result to the model, which can request more evidence or answer.
+Inspect the printed calls and compare the answer with the evidence.
+
+| Question | Expected calls |
+| --- | --- |
+| Is my pipeline data fresh? | `get_asset_freshness` |
+| How long did the latest incremental job take? | `get_recent_runs` |
+| Investigate the latest failed run in the last seven days. | `get_failed_runs`, then `get_run_failure_details` if a failure is found |
+| Which day had the most requests? | `get_gold_metadata`, then `execute_gold_sql` |
+
+Mixed questions can use both sources. Python permits up to six sequential
+calls, rejects identical requests and requires catalog discovery before the
+single allowed Gold query. Processing times cannot establish source completeness.
+Failure categories are clues for investigation.
+
+The configured model receives tool results, including run IDs, timestamps and
+sanitized diagnostics. OpenAI calls may incur charges.
+Use the standalone commands below to inspect Dagster without a model.
+
+## Phase 10.4.3 · Inspect processing freshness
+
+With the local Dagster webserver running, run one of these read-only commands.
+Neither invokes a language model. Omit the layer for all layers or select
+`bronze`, `silver` or `gold`.
+
+```powershell
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline --freshness
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline --freshness gold
+```
+
+- Bronze shows incremental job success separately from the latest published or
+  recovered observation among 25 incremental materializations. Skips and empty
+  results do not reset the publication clock. Recovery time may be later than the original write.
+- Silver shows the latest materialization and whether it predates that Bronze event.
+- Gold shows job success separately from each model's latest materialization.
+  A true `predates_silver` means the model timestamp is earlier than Silver's.
+
+The clock is UTC. Exactly 48 hours is fresh. Older timestamps are stale.
+Missing and future timestamps have no usable age and produce null comparisons.
+These timestamps alone cannot prove a backlog, skipped records or source freshness.
+Compare the results with Pipeline Health, allowing for its 30-second cache.
+
+## Phase 10.4.2 · Investigate failed Dagster runs
+
+Use the same local endpoint as the recent runs tool below. These commands
+do not use inference, change run state or require a failure sensor to be running.
+
+```powershell
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline --failed --lookback-days 7 --limit 10
+```
+
+The lookback is a rolling 1–90 days in UTC. Dagster filters failed runs by update
+time. The tool inspects up to 100 candidates across the instance, checks UrbanPulse
+job or asset membership and filters by completion time. It returns up to 1–50
+matches, newest completion first. A run submitted earlier can still qualify.
+
+- `scan_truncated` means additional candidates were outside the scan.
+- `missing_end_times` counts matching project failures without usable completion times.
+- `more_matches` means the requested output limit excluded known matches.
+- Empty results describe the inspected scope. An error means history was unavailable.
+
+If there is a match, paste its full run ID at the prompt.
+
+```powershell
+$failedRunId = Read-Host "Failed run UUID"
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline --run-id $failedRunId
+```
+
+The tool verifies the ID, failed status and project scope again. `selected_assets`
+describes requested work. Only failed step statistics with recognized names appear
+in `failed_steps`. Other failed steps are counted without revealing their names.
+The advice comes from fixed guidance shared with the failure sensor. Step status
+alone cannot establish a timeout, bad credentials or any other underlying cause.
+Review the run in Dagster before taking action.
+
+### Phase 10.4.2.1 · Sanitized step evidence
+
+The same `--run-id` command now examines failure events after verifying run
+identity, project scope and failed status. It scans up to five pages of 100
+events and reads exception class and message plus up to three nested causes
+on step failures. It does not request stack traces or general log messages.
+Raw exception fields are inspected in memory and excluded from tool output.
+
+Check `exception_scan` first. A complete scan can still return UNKNOWN when
+the signature is unfamiliar. Missing evidence, no recognized failed steps,
+an incomplete scan and an unavailable query are reported separately. Partial
+scans do not produce diagnoses. Each entry under `diagnostics` provides a
+recognized step name, category, allowlisted exception type or UNKNOWN, fixed
+summary and suggested action. Categories cover configuration, HTTP timeout,
+rate limiting, database locks, schema drift and quality failures.
+These are symptoms. No recovery action is run automatically.
+
+## Phase 10.4.1 · Inspect recent Dagster runs
+
+With the local Dagster webserver running, execute from the project root.
+The AI group supplies the Strands decorator. These read-only calls use no model.
+
+```powershell
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline
+uv run --locked --group ai python -m urbanpulse_311.agent.tools.pipeline --job-name nyc311_incremental_job --limit 5
+```
+
+1. [pipeline.py](../src/urbanpulse_311/agent/tools/pipeline.py) calls the decorated
+   function directly. Use `--help` for the six job names.
+2. [dagster_monitoring.py](../src/urbanpulse_311/dagster_monitoring.py) checks the
+   limit (1–50) and job name before sending a fixed GraphQL document with variables.
+   The default endpoint is `http://127.0.0.1:3000/graphql`. To query Docker from
+   Windows set `$env:URBANPULSE_DAGSTER_GRAPHQL_URL = "http://127.0.0.1:3001/graphql"`.
+3. The default shows up to 10 recognized UrbanPulse runs among the latest 50 instance
+   runs. Dagster filters named jobs before limiting. The dashboard retains its
+   30-second cache. Each direct invocation reads fresh data.
+4. Times are UTC. Duration excludes queue time. Null means unavailable. An empty
+   list means no matches in scope. Errors mean history could not be verified.
+   The separate incremental timestamp is the end of the most recently submitted
+   successful incremental run, even when filtering another job. Success can include skips.
+
+Chat integration remains pending.
+
 ## Phase 10.3.5 · Choose a question
 
 Choose a Business Analytics suggestion and edit it before pressing Enter.
@@ -15,7 +148,7 @@ execution summary, completed tools and SQL to that exchange.
 
 ## Phase 10.3.4 · Follow-up questions
 
-Streamlit passes session exchanges to `run_analytics(question, history=history)`.
+Streamlit passes session exchanges to `run_analytics(question, history=history, monitoring=True)`.
 Each call creates a fresh agent. The three most recent non-error turns supply
 up to 500 characters of question, 600 of answer or clarification and 600 of SQL
 per turn. Earlier result tables stay local. The model resolves references, so
@@ -70,7 +203,7 @@ for that provider. Choose Ollama for local inference.
    The existing SQL tool validates it, rebuilds the query and binds values locally. A
    rejected query ends the run. Review the JSON column names and matching row positions.
 3. The model receives the result for a final structured answer. Compare the answer with
-   the returned numbers. The three-turn cap covers metadata, SQL and explanation.
+   the returned numbers. The shared monitoring flow allows up to six sequential tool calls.
    The original tool-free and metadata-only commands are unchanged.
 
 For December, expect SUM(total_requests) on the daily mart and a date interval ending

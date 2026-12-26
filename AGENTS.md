@@ -50,9 +50,21 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 10.3.5 keeps technical details behind Developer mode. Business
-suggestions prefill the editable chat input. Pipeline Health and Data Quality
-are previews until their tools are approved. Never invoke the agent on selection.
+Phase 10.4.5 enables dynamic tool selection in Streamlit and the terminal. Separate job success,
+incremental publication/recovery and individual model materializations.
+Timestamp order is a warning signal and cannot establish data completeness.
+Phase 10.4.2.1 classifies step exceptions only after run verification.
+Keep exception text local and transient. Return fixed messages and
+allowlisted classes only. A matched symptom does not prove root cause.
+Phase 10.4.2 adds standalone failure discovery and run details. Keep
+selected assets distinct from confirmed failed steps. Never expose raw
+logs, exception text or arbitrary tags. Report incomplete history.
+Phase 10.4.1 provides a standalone get_recent_runs tool. Reuse
+urbanpulse_311.dagster_monitoring for read-only history. Keep Streamlit
+caching in the dashboard and Strands imports in the optional agent layer.
+Keep monitoring read-only. Hide diagnostic evidence, SQL and usage behind
+Show technical details. Business Analytics, Pipeline Health and Failure
+Investigation suggestions only draft questions. Never invoke the agent on selection.
 Keep printing, process exits and .env loading outside the shared function.
 Only explicit submissions may trigger inference. Keep prior results in session
 state. Send bounded excerpts from at most three answers or clarifications,

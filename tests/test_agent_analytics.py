@@ -1,7 +1,7 @@
 """Real Strands loop and temporary DuckDB, with offline model turns."""
 
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import duckdb
 import pytest
@@ -207,3 +207,76 @@ def test_ungrounded_answer(chat, capsys):
     with pytest.raises(SystemExit, match="withheld"):
         main(QUESTION)
     assert "999" not in capsys.readouterr().out
+
+
+FRESH = ("get_asset_freshness", {})
+ANSWER = '{"answer":"Evidence inspected."}'
+
+
+@pytest.fixture
+def operations(monkeypatch):
+    from urbanpulse_311.agent.tools import pipeline
+
+    freshness = Mock(side_effect=lambda layer: {"layer": layer, "status": "fresh"})
+    monkeypatch.setattr(pipeline, "read_asset_freshness", freshness)
+    monkeypatch.setattr(pipeline, "read_recent_runs", lambda limit, job: {"runs": [], "limit": limit})
+    return freshness
+
+
+def test_operational_only(chat, operations):
+    chat.side_effect = [turn(FRESH), turn(text=ANSWER)]
+    with patch("duckdb.connect", side_effect=AssertionError("No Gold query needed")):
+        reply = run_analytics("Is Gold fresh?", monitoring=True)
+    assert reply.status == "answer" and reply.tools == [FRESH[0]]
+    assert reply.observations[0]["data"]["status"] == "fresh"
+    request = chat.await_args_list[0].kwargs
+    assert len(request["tools"]) == 6 and request["parallel_tool_calls"] is False
+    operations.assert_called_once_with("all")
+
+
+def test_failure_chain(chat, monkeypatch):
+    from urbanpulse_311 import dagster_monitoring
+
+    identifier = "11111111-2222-4333-8444-555555555555"
+    record = dict(runId=identifier, jobName="nyc311_incremental_job", status="FAILURE",
+                  creationTime=1, endTime=dagster_monitoring.datetime.now(dagster_monitoring.UTC).timestamp(),
+                  stepStats=[dict(stepKey=dagster_monitoring.BRONZE, status="FAILURE")])
+    def query(document, variables, *, strict):
+        if document == dagster_monitoring.EXCEPTION_QUERY:
+            return {"logsForRun": {"events": [], "hasMore": False}}
+        return {"failures": {"results": [record]}}
+    monkeypatch.setattr(dagster_monitoring, "query", query)
+    chat.side_effect = [turn(("get_failed_runs", {})),
+                        turn(("get_run_failure_details", {"run_id": identifier})), turn(text=ANSWER)]
+    reply = run_analytics("Why did the last run fail?", monitoring=True)
+    assert reply.tools == ["get_failed_runs", "get_run_failure_details"]
+    assert identifier in str(chat.await_args_list[1].kwargs["messages"][-1])
+    assert reply.observations[1]["data"]["failed_steps"] == [dagster_monitoring.BRONZE]
+
+
+@pytest.mark.parametrize("sequence", [(META, QUERY, FRESH), (META, FRESH, QUERY)])
+def test_mixed(chat, operations, sequence):
+    chat.side_effect = [*(turn(item) for item in sequence), turn(text=ANSWER)]
+    reply = run_analytics(QUESTION + " Is the data fresh?", monitoring=True)
+    assert reply.status == "answer" and reply.tools == [item[0] for item in sequence]
+    assert reply.result.rows[0][0] == 17 and len(reply.observations) == 1
+
+
+def test_duplicate_and_limit(chat, operations):
+    chat.side_effect = [turn(FRESH), turn((FRESH[0], {"layer": "all"}))]
+    reply = run_analytics("Freshness?", monitoring=True)
+    assert reply.status == "error" and "Duplicate" in reply.message
+    operations.assert_called_once()
+    chat.side_effect = [turn(("get_recent_runs", {"limit": i})) for i in range(1, 8)]
+    reply = run_analytics("Recent runs?", monitoring=True)
+    assert len(reply.tools) == 6 and reply.status == "error" and "limit" in reply.message
+
+
+def test_unavailable_and_unsupported(chat, operations):
+    operations.side_effect = None
+    operations.return_value = {"error": "Dagster unavailable"}
+    chat.side_effect = [turn(FRESH)]
+    reply = run_analytics("Freshness?", monitoring=True)
+    assert reply.status == "error" and "unavailable" in reply.message and not reply.tools
+    chat.side_effect = [turn(text="UNSUPPORTED")]
+    assert run_analytics("Restart all jobs", monitoring=True).status == "unsupported"

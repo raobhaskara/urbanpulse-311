@@ -27,7 +27,7 @@ def assistant(monkeypatch, tmp_path):
     monkeypatch.setenv("URBANPULSE_AI_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "mock-credential")
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
-    run = Mock(side_effect=lambda q: analytics.AnalyticsResult(
+    run = Mock(side_effect=lambda q, **kw: analytics.AnalyticsResult(
         question=q, status="answer", message="17 loaded requests."))
     monkeypatch.setattr(analytics, "run_analytics", run)
     app = AppTest.from_file(str(APP), default_timeout=25).run()
@@ -45,7 +45,7 @@ def test_question_and_rerun(assistant):
     assert app.text[-1].value == "17 loaded requests."
     app.button[-1].click().run()
     assert not app.chat_message
-    run.assert_called_once_with("How many requests?")
+    run.assert_called_once_with("How many requests?", history=[], monitoring=True)
 
 
 def test_chat_history_and_reset(assistant):
@@ -62,7 +62,7 @@ def test_chat_history_and_reset(assistant):
     app.button[-1].click().run()
     assert not app.chat_message
     app.chat_input[0].set_value("What about November?").run()
-    assert run.call_count == 3 and not run.call_args.kwargs
+    assert run.call_count == 3 and run.call_args.kwargs == {"history": [], "monitoring": True}
 
 
 def test_suggestion_and_safe_error(assistant):
@@ -72,13 +72,13 @@ def test_suggestion_and_safe_error(assistant):
     assert len(app.selectbox) == 3
     for menu in (1, 2):
         app.selectbox[menu].select_index(0).run()
-        assert not app.exception and not app.chat_input[0].proto.set_value
+        assert not app.exception and app.chat_input[0].proto.value == app.selectbox[menu].options[0]
     app.selectbox[0].select(draft).run()
     assert not app.exception and app.chat_input[0].proto.value == draft
     run.assert_not_called()
     app.chat_input[0].set_value(draft + " In 2026").run()
     app.run()
-    run.assert_called_once_with(draft + " In 2026")
+    run.assert_called_once_with(draft + " In 2026", history=[], monitoring=True)
     assert not app.selectbox
     assert app.error and not app.exception
     assert "private details" not in app.text[-1].value
@@ -88,7 +88,7 @@ def test_show_full_list(assistant):
     from urbanpulse_311.agent.analytics import AnalyticsResult, QueryResult
 
     app, run = assistant
-    run.side_effect = lambda q: AnalyticsResult(question=q, status="answer", message="121 names",
+    run.side_effect = lambda q, **kw: AnalyticsResult(question=q, status="answer", message="121 names",
         result=QueryResult(columns=["agency_name"], rows=[[f"Agency {i}"] for i in range(121)],
                            truncated=False, coverage="Loaded records only."))
     app.chat_input[0].set_value("List all agency names").run()
@@ -107,7 +107,7 @@ def test_borough_chart_and_reset(assistant):
     from urbanpulse_311.agent.analytics import AnalyticsResult, QueryResult
 
     app, run = assistant
-    run.side_effect = lambda q: AnalyticsResult(
+    run.side_effect = lambda q, **kw: AnalyticsResult(
         question=q, status="answer", message="Two boroughs.",
         result=QueryResult(columns=["borough", "requests"], rows=[["BRONX", 1234], ["QUEENS", 5678]],
                            truncated=False, coverage="Loaded records only."))
@@ -124,7 +124,7 @@ def test_execution_summary(assistant, rows):
     from urbanpulse_311.agent.analytics import AnalyticsResult, QueryResult
 
     app, run = assistant
-    run.side_effect = lambda q: AnalyticsResult(
+    run.side_effect = lambda q, **kw: AnalyticsResult(
         question=q, status="answer", message="Loaded results.", provider="openai", model="demo-model",
         tools=["get_gold_metadata", "execute_gold_sql"], gold_models=["mart_daily_requests"],
         sql="SELECT total_requests FROM gold.mart_daily_requests",
@@ -151,7 +151,7 @@ def test_proposed_sql_is_not_success(assistant):
     from urbanpulse_311.agent.analytics import AnalyticsResult
 
     app, run = assistant
-    run.side_effect = lambda q: AnalyticsResult(
+    run.side_effect = lambda q, **kw: AnalyticsResult(
         question=q, status="error", message="Unsupported query.", tools=["get_gold_metadata"],
         sql="SELECT * FROM gold.mart_daily_requests", gold_models=["mart_daily_requests"])
     app.chat_input[0].set_value("Show all records").run()
@@ -159,3 +159,25 @@ def test_proposed_sql_is_not_success(assistant):
     assert not app.exception and not app.dataframe
     assert [e.label for e in app.expander] == ["Tool activity · 1 completed", "View proposed SQL"]
     assert app.metric[-1].value == "—"
+
+
+def test_failure_evidence_toggle(assistant):
+    from urbanpulse_311.agent.analytics import AnalyticsResult
+
+    app, run = assistant
+    question = app.selectbox[2].options[0]
+    tools = ["get_failed_runs", "get_run_failure_details"]
+    run.side_effect = lambda q, **kw: AnalyticsResult(
+        question=q, status="answer", message="Check the initial date.", tools=tools,
+        observations=[{"tool": name, "data": {"step": i}} for i, name in enumerate(tools)])
+    app.selectbox[2].select(question).run()
+    run.assert_not_called()
+    app.chat_input[0].set_value(question).run()
+    assert not app.exception and not app.json and not app.metric
+    assert app.text[-1].value == "Check the initial date."
+    app.toggle[0].set_value(True).run()
+    assert not app.exception and len(app.json) == 2 and not app.code
+    assert [item.value for item in app.json] == ['{"step": 0}', '{"step": 1}']
+    app.toggle[0].set_value(False).run()
+    assert not app.json
+    run.assert_called_once_with(question, history=[], monitoring=True)

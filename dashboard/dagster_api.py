@@ -1,45 +1,17 @@
-"""Read-only local Dagster GraphQL queries for the dashboard."""
+"""Streamlit caching and quality checks for local Dagster monitoring."""
 
 from datetime import UTC, datetime
 
-import httpx
 import streamlit as st
 
-from urbanpulse_311.runtime import dagster_graphql_url
+from urbanpulse_311.dagster_monitoring import (
+    BRONZE, GOLD, SILVER, load_health as read_health, query, timestamp,
+)
 
-GOLD = ("stg_311_requests", "fct_311_requests", "mart_daily_requests",
-        "mart_borough_summary", "mart_agency_performance")
-SILVER = "nyc311_silver_requests_current"
-BRONZE = "nyc311_bronze_incremental"
-ASSETS = {*GOLD, SILVER, BRONZE, "nyc311_source_profile", "nyc311_bronze_requests"}
-JOBS = {
-    "nyc311_source_health_job": "Source health",
-    "nyc311_historical_job": "Historical",
-    "nyc311_incremental_job": "Incremental",
-    "nyc311_silver_recovery_job": "Silver recovery",
-    "nyc311_quality_job": "Quality",
-    "nyc311_analytics_job": "Gold analytics",
-}
 
-HEALTH_QUERY = """
-query Dashboard {
-  recent: runsOrError(limit: 50) {
-    ... on Runs { results { jobName status creationTime startTime endTime assetSelection { path } } }
-  }
-  ingestion: runsOrError(limit: 1, filter: {pipelineName: "nyc311_incremental_job", statuses: [SUCCESS]}) {
-    ... on Runs { results { endTime } }
-  }
-  analytics: runsOrError(limit: 1, filter: {pipelineName: "nyc311_analytics_job", statuses: [SUCCESS]}) {
-    ... on Runs { results { endTime } }
-  }
-  bronze: assetNodeOrError(assetKey: {path: ["nyc311_bronze_incremental"]}) {
-    ... on AssetNode { assetMaterializations(limit: 25) {
-      timestamp metadataEntries { label ... on TextMetadataEntry { text } }
-    } }
-  }
-  assetNodes { assetKey { path } assetMaterializations(limit: 1) { timestamp } }
-}
-"""
+@st.cache_data(ttl=30, show_spinner=False)
+def load_health():
+    return read_health()
 
 
 QUALITY_QUERY = """
@@ -67,76 +39,6 @@ query Quality {
   }
 }
 """
-
-
-def query(document: str) -> dict:
-    with httpx.Client(timeout=6, trust_env=False) as client:
-        response = client.post(dagster_graphql_url(), json={"query": document})
-        response.raise_for_status()
-        payload = response.json()
-    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict):
-        raise ValueError("Dagster response unavailable")
-    return payload["data"]
-
-
-def timestamp(value, *, milliseconds=False):
-    if value is None:
-        return None
-    return datetime.fromtimestamp(float(value) / (1000 if milliseconds else 1), UTC)
-
-
-def recent_runs(records):
-    if records is None:
-        return None
-    runs = []
-    for record in records:
-        name = record["jobName"]
-        job = JOBS.get(name)
-        if name.startswith("__ASSET_JOB") and any(
-            "/".join(key["path"]) in ASSETS for key in record.get("assetSelection") or []
-        ):
-            job = "Asset selection"
-        if not job:
-            continue
-        start, end = record.get("startTime"), record.get("endTime")
-        elapsed = end - start if start is not None and end is not None and end >= start else None
-        runs.append({"Job": job, "Status": record["status"],
-                     "Submitted (UTC)": timestamp(record["creationTime"]),
-                     "Duration (s)": elapsed})
-    return runs
-
-
-def last_success(data, key):
-    results = (data.get(key) or {}).get("results")
-    return timestamp(results[0]["endTime"]) if results else None
-
-
-def publication(events):
-    for event in events:
-        status = next((item.get("text") for item in event["metadataEntries"]
-                       if item["label"] == "status"), None)
-        if status in {"published", "recovered"}:
-            return timestamp(event["timestamp"], milliseconds=True), status
-    return None, None
-
-
-@st.cache_data(ttl=30, show_spinner=False)
-def load_health():
-    data = query(HEALTH_QUERY)
-    records = (data.get("recent") or {}).get("results")
-    materials = {}
-    for node in data.get("assetNodes") or []:
-        key = "/".join(node["assetKey"]["path"])
-        events = node.get("assetMaterializations")
-        if key in ASSETS and events:
-            materials[key] = timestamp(events[0]["timestamp"], milliseconds=True)
-    events = (data.get("bronze") or {}).get("assetMaterializations") or []
-    published, action = publication(events)
-    return {
-        "read_at": datetime.now(UTC), "runs": recent_runs(records),
-        "ingestion": last_success(data, "ingestion"), "analytics": last_success(data, "analytics"),
-        "published": published, "action": action, "materials": materials,
-    }
 
 
 def check_result(execution):

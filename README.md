@@ -65,8 +65,9 @@ SQLite, Dagster and DuckDB remain the storage and orchestration stack.
 
 Run `uv run --locked --group ai streamlit run dashboard/app.py` and open
 [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) for analytics and contextual follow-ups.
-Choose a Business Analytics suggestion, edit it and press Enter. Turn on Developer
-mode to inspect the SQL, tools and token usage. Operational questions are previews.
+Choose a Business Analytics, Pipeline Health or Failure Investigation suggestion,
+edit it and press Enter. Enable **Show technical details** for SQL, sanitized
+Dagster evidence, tool calls and token usage. Monitoring requires a running Dagster webserver.
 The other three pages work without AI dependencies.
 
 The [analytics CLI](docs/ai-reliability-agent.md) accepts a question, displays generated SQL and returns a Gold result with a model explanation. OpenAI mode sends the catalog and result rows to the provider.

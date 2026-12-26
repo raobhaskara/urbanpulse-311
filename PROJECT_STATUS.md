@@ -1,5 +1,17 @@
 ﻿# UrbanPulse 311 project status
 
+**Phase 10.4.5 — Streamlit integration, December 26, 2026.** One [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) conversation supports Gold analytics, pipeline health and failure investigation. Technical details reveal saved evidence without another model request. The selected offline suites passed 145 tests in 74 seconds with one existing Dagster backfill_policy beta warning. Live browser validation remains pending.
+
+**Phase 10.4.4 — Dynamic tool selection, December 26, 2026.** The owner verified live terminal failure discovery and diagnosis for the same December 22 Bronze run. The diagnostic indicated a missing starting point. The selected offline suites passed 144 tests.
+
+**Phase 10.4.3 — Processing freshness, December 26, 2026.** The owner’s live report at 17:30 UTC showed Bronze publication, Silver and all five Gold models fresh within 48 hours. Silver followed Bronze and each Gold model followed Silver. Source completeness remains unknown.
+
+**Phase 10.4.2.1 — Sanitized exceptions, December 26, 2026.** The owner verified CONFIGURATION_ERROR for the December 22 Bronze failure. The recorded symptom was a missing initial incremental starting point. Why that configuration was missing remains unknown. The focused suites passed 39 offline tests.
+
+**Phase 10.4.2 — Failure investigation, December 26, 2026.** [Standalone diagnostics](docs/ai-reliability-agent.md) list recent failures and verify individual failed runs. The focused suites from 10.4.1 plus tests/test_failure_monitor.py passed 124 offline cases. The owner verified a December 22 incremental Bronze step failure in run 78eef09d-5f61-491f-81dd-20e98c1cca29. The cause remains unconfirmed. Chat registration remains pending.
+
+**Phase 10.4.1 — Recent Dagster runs, December 26, 2026.** The standalone tool shares read-only GraphQL access with the dashboard. The agent, dashboard, runtime configuration and monitoring suites passed 106 offline tests in 72.20 seconds including local GraphQL schema validation. The owner reported four successful incremental runs from a live filtered query.
+
 **Phase 10.3.5 — Assistant interface, December 26, 2026.** [Developer mode](docs/streamlit-dashboard.md#ai-assistant) hides technical details by default. Business Analytics suggestions prefill an editable prompt. Pipeline Health and Data Quality are browsable previews. Small borough comparisons include a chart. The focused offline agent and dashboard suites passed 90 tests in 42.34 seconds, including prompt editing, no request on selection, toggling details, chart rendering and chat reset. No paid calls. Browser review pending.
 
 **Phase 10.3.4 — Conversational memory, December 26, 2026.** The [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) keeps session history and sends bounded excerpts from three recent non-error turns. The focused dashboard and agent suites passed 89 tests in 40.75 seconds, including context limits, prior details, New chat and fresh SQL against temporary November and December data. Model responses were mocked. Live follow-up interpretation remains unverified.
@@ -594,12 +606,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. The owner's Phase 10.3.3 screenshot showed Brooklyn and 79,421 loaded requests with both tools completed. Verify the updated interface and follow-up filters locally before Phase 10.4.
+1. Verify live Streamlit failure investigation and inspect both tool results with Show technical details.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-ai-reliability-agent` includes Phase 10.1 through `dbffb6e`, the analytics agent in `75e17b5` and the Streamlit assistant in the commit containing this update.
+Branch `feature/nyc311-ai-reliability-agent` is at `ae86fc0` (Phase 10.3.5). Phase 10.4.1 through 10.4.5 changes are local.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

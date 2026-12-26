@@ -6,15 +6,10 @@ from datetime import UTC, datetime
 
 import dagster as dg
 
+from .failure_guidance import GUIDANCE
 from .jobs import NYC311_JOBS
 
 JOBS = {job.name for job in NYC311_JOBS}
-GUIDANCE = {
-    "nyc311_source_profile": "Inspect source availability, schema and publication freshness.",
-    "nyc311_bronze_requests": "Check the daily seal and pointer before recovering the original operation.",
-    "nyc311_bronze_incremental": "Check pending.json and the SQLite ledger before retrying Bronze.",
-    "nyc311_silver_requests_current": "Inspect conflicts and receipts before Silver-only recovery.",
-}
 
 
 @dg.run_failure_sensor(default_status=dg.DefaultSensorStatus.STOPPED)

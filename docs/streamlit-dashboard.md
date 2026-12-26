@@ -19,25 +19,27 @@ uv run --locked --group ai streamlit run dashboard/app.py
 ```
 
 Open [localhost:8501](http://localhost:8501) and choose **AI Assistant**.
-Check the provider badge before submitting. See [provider setup](ai-reliability-agent.md)
+Enable **Show technical details** to check the provider badge before submitting. See [provider setup](ai-reliability-agent.md)
 for local .env settings. Restart after changing providers. In OpenAI mode each submission
-may incur charges and shares the question, catalog and small query results with OpenAI.
+may incur charges and shares the question, recent context, catalog, small query results and sanitized Dagster evidence including run IDs with OpenAI.
 Results over 100 rows or 12,000 serialized characters stay local with only column names,
 row count and coverage sent for explanation. Multirow results appear as a scrollable table.
 Try “List all agency names” to see distinct names across loaded requests. Enable
-**Developer mode** and expand
+**Show technical details** and expand
 **View SQL** to inspect the query sent to the restricted tool. Simple unfiltered
 lists of agency names, agency codes, boroughs, complaint types and statuses use
 ordered DISTINCT queries. Restart Streamlit after changing imported Python modules.
-At the start of a chat, choose a **Business Analytics** suggestion to fill the prompt.
-Edit it or type your own question and press Enter to submit. **Pipeline Health** and
-**Data Quality** offer previews only. Selecting a preview does not fill the prompt
-or invoke the agent. Use the dedicated dashboard pages for current operational data.
+Choose a **Business Analytics**, **Pipeline Health** or **Failure Investigation**
+suggestion. Edit the draft and press Enter to send. For monitoring, start the local
+Dagster webserver. Try “Why did my most recent failed run fail? Check the last seven days.”
+When a failure is found, expand **Tool activity** with technical details enabled
+to compare the run ID across discovery and diagnosis. The assistant cannot retry runs.
+Use the Data Quality page for asset checks.
 Avoid including private information. Close writable DuckDB clients first.
 
-Answers, coverage and tables remain visible with Developer mode off. A two-column
+Answers, coverage and tables remain visible with Show technical details off. A two-column
 result with 2–10 distinct boroughs followed by a numeric measure also gets a bar chart.
-In Developer mode, the **Execution summary** identifies the provider and model for the saved answer.
+In Show technical details, the **Execution summary** identifies the provider and model for the saved answer.
 Response time covers the entire agent call. Token counts cover the model turns
 with reported usage. A dash means unavailable. Expand **Tool activity** for the
 completed calls in order and the Gold models discovered. **View SQL** shows the
@@ -46,7 +48,7 @@ recorded. A query can succeed even if the final explanation fails. Its rows rema
 visible. An empty result and a single row with a zero count appear separately.
 
 The page keeps the conversation and full results in the Streamlit session. Toggle
-**Developer mode** to review all previous answers without another request.
+**Show technical details** to review all previous answers without another request.
 **New chat** clears the session conversation. Changing providers or models also clears it.
 History is temporary and large tables can increase memory use. Each follow-up sends
 short excerpts from up to three recent answers or clarifications including prior
