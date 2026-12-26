@@ -5,13 +5,15 @@ from time import perf_counter
 from pydantic import ValidationError
 from strands.types.exceptions import MaxTokensReachedException
 
-from .local_agent import Reply, create_agent
+from .local_agent import AgentError, Reply, ask, create_agent
 
 
 def main() -> None:
     question = "What is the difference between a watermark and a checkpoint in incremental ingestion?"
     try:
         agent = create_agent()
+    except AgentError as exc:
+        raise SystemExit(str(exc)) from None
     except ValidationError as exc:
         errors = exc.errors(include_input=False)
         details = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in errors)
@@ -19,7 +21,9 @@ def main() -> None:
     print(f"Question: {question}", flush=True)
     started = perf_counter()
     try:
-        result = agent(question)
+        result = ask(agent, question)
+    except AgentError as exc:
+        raise SystemExit(str(exc)) from None
     except ConnectionError:
         raise SystemExit(
             "Cannot reach Ollama. Start Ollama and check URBANPULSE_AI_ENDPOINT."
@@ -30,9 +34,12 @@ def main() -> None:
     try:
         reply = Reply.model_validate_json(str(result))
     except ValidationError:
-        raise SystemExit("Ollama returned an incomplete or invalid answer. Please retry.") from None
+        raise SystemExit("Model returned an incomplete or invalid answer. Please retry.") from None
     print(f"Answer: {reply.answer}")
+    print_metrics(result, elapsed)
 
+
+def print_metrics(result, elapsed: float) -> None:
     # This provider substitutes zero for missing counts. Both texts are nonempty.
     usage = getattr(result.metrics, "accumulated_usage", None) or {}
     inputs = usage.get("inputTokens") or None
@@ -45,4 +52,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    from .config import load_cli_settings
+
+    load_cli_settings()
     main()

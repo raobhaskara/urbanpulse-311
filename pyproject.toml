@@ -16,8 +16,10 @@ dependencies = [
 
 [dependency-groups]
 ai = [
+    "python-dotenv>=1.2,<2",
     "pydantic>=2,<3",
-    "strands-agents[ollama]>=1.71.0",
+    "sqlglot>=30.41,<31",
+    "strands-agents[ollama,openai]>=1.71.0",
 ]
 dev = [
     "dagster-dg-cli",
