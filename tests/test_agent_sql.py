@@ -37,6 +37,20 @@ def test_group_and_limit(catalog):
     assert not result["truncated"] and len(result["rows"]) == 110
 
 
+def test_bounded_result(catalog, tmp_path):
+    with duckdb.connect(str(tmp_path / "silver/nyc311.duckdb")) as db:
+        db.execute("""CREATE OR REPLACE TABLE gold.mart_daily_requests AS
+            SELECT i AS total_requests FROM range(1200) t(i)""")
+    sql = "SELECT total_requests FROM gold.mart_daily_requests ORDER BY total_requests DESC"
+    for suffix in ("", " LIMIT 2000"):
+        result = execute_gold_sql(sql + suffix)
+        assert result["truncated"] and len(result["rows"]) == 1000
+        assert result["rows"][0] == [1199] and result["rows"][-1] == [200]
+    exact = execute_gold_sql(sql + " LIMIT 1000")
+    assert len(exact["rows"]) == 1000 and not exact["truncated"]
+    assert execute_gold_sql("SELECT COUNT(*) FROM gold.mart_daily_requests")["rows"] == [[1200]]
+
+
 def test_all_agency_names(catalog, tmp_path):
     with duckdb.connect(str(tmp_path / "silver" / "nyc311.duckdb")) as db:
         db.execute("""CREATE OR REPLACE TABLE gold.fct_311_requests AS

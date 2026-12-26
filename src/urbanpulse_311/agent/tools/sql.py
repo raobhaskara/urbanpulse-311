@@ -14,6 +14,8 @@ from strands import tool
 
 from .metadata import MODELS, database_path
 
+MAX_ROWS = 1_000
+
 AGG = {exp.Count: "COUNT", exp.Sum: "SUM", exp.Avg: "AVG", exp.Min: "MIN", exp.Max: "MAX"}
 OPS = {exp.EQ: "=", exp.NEQ: "<>", exp.LT: "<", exp.LTE: "<=", exp.GT: ">", exp.GTE: ">="}
 
@@ -105,11 +107,13 @@ def compile_query(sql: str) -> tuple[str, list]:
             column(x.this, ordering=True) + (" DESC" if x.args.get("desc") else " ASC")
             for x in order.expressions
         )
+    # Probe one extra output row after aggregation, DISTINCT and ordering.
+    limit = MAX_ROWS + 1
     if requested := query.args.get("limit"):
         require(type(requested) is exp.Limit and not requested.args.get("limit_options"))
         require(type(requested.expression) is exp.Literal and requested.expression.is_int)
-        statement += f" LIMIT {int(requested.expression.this)}"
-    return statement, params
+        limit = min(limit, int(requested.expression.this))
+    return f"{statement} LIMIT {limit}", params
 
 
 @tool
@@ -130,11 +134,11 @@ def execute_gold_sql(sql: str) -> dict:
         with duckdb.connect(str(path), read_only=True, config={"enable_external_access": False}) as db:
             result = db.execute(statement, params)
             columns = [field[0] for field in result.description]
-            rows = result.fetchall()
+            rows = result.fetchmany(MAX_ROWS + 1)
     except duckdb.Error:
         return {"error": "Gold query failed. Check columns, grouping and active writers."}
-    return {"columns": columns, "rows": json.loads(json.dumps(rows, default=str)),
-            "truncated": False, "coverage": "Loaded records only."}
+    return {"columns": columns, "rows": json.loads(json.dumps(rows[:MAX_ROWS], default=str)),
+            "truncated": len(rows) > MAX_ROWS, "coverage": "Loaded records only."}
 
 
 if __name__ == "__main__":

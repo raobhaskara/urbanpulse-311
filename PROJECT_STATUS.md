@@ -32,7 +32,7 @@
 
 **Phase 10.2.1 — Gold metadata.** The direct tool lists approved Gold columns, live types, row grain and curated definitions. It takes no SQL input.
 
-**Phase 10.1 — Strands fundamentals and local Ollama.** The terminal example remains tool-free. Bedrock, MCP and dashboard integration remain deferred.
+**Phase 10.1 — Strands fundamentals and local Ollama.** The terminal example remains tool-free. Phase 10.4.5 added dashboard integration separately.
 
 **Phase 9 — Docker and CI merged.** [PR #11](https://github.com/raobhaskara/urbanpulse-311/pull/11) merged at `d6d2d04` after [hosted CI](https://github.com/raobhaskara/urbanpulse-311/actions/runs/51825600198) passed with 373 tests. See the [first-run guide](docs/docker-deployment.md#first-run-with-empty-volumes).
 
@@ -86,6 +86,8 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 The isolated Linux image used Python 3.12.16. Phase 9.3 verified Docker Engine 29.9.3 and Compose 5.7.0 on the host.
 
 ## 3. Completed milestones
+
+Phase 10.4 delivered two Gold tools and four Dagster tools in one assistant. The owner demonstrated a live Streamlit diagnosis of the December 22 Bronze failure. The screenshot showed the reported configuration symptom and uncertainty about root cause.
 
 **Phase 10.2.3, December 25, 2026.** The documented December query returned 253,708 loaded requests across 24 dates. A separate fact count matched with dates December 1–24. Neither proves full source coverage. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py tests/test_agent_sql.py` passed 39 tests. `uv lock --check --offline` verified 172 packages. No model invoked the SQL tool.
 
@@ -178,6 +180,8 @@ Phase 5.1 added explicit asset jobs and offline job execution tests after Phase 
 **Historical bootstrap.** The [backfill launcher](src/urbanpulse_311/backfill.py) defaults to 90 completed New York days and supports a complete historical month. See the [operating guide](docs/partitions-backfills.md#initial-90-days-and-later-months).
 
 ## 4. Current implementation status
+
+Version 1.0 functionality is frozen. Phase 10.5 limits local SQL results to 1,000 rows after aggregation and ordering. Streamlit retains ten exchanges. Model context uses excerpts from at most three prior answers or clarifications. Results above 100 rows or 12,000 serialized characters send only summary metadata. The CI runner installs the locked AI group and verifies provider imports before testing.
 
 Phase 6 checks the latest committed incremental Parquet row count, Silver uniqueness, required values, closure chronology and eligible observation receipts. Checks are read-only and non-blocking. Existing jobs retain their previous execution plans.
 
@@ -302,7 +306,7 @@ urbanpulse-311/
 - `BronzeParquetIOManager` uses a local daily lock, full readback and atomic pointer publication. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
 - DuckDB 1.5.6 holds Silver current rows and processing receipts in a single transaction per observation. See [Phase 4.6](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state).
-- Phase 9 covers Docker and GitHub Actions CI. Public hosting is outside scope. Phase 10 covers the AI reliability agent and Phase 11 covers benchmarks, video and résumé work.
+- Phase 9 covers Docker and GitHub Actions CI. Public hosting is outside scope. Phase 10 covers the AI reliability agent and Phase 11 covers portfolio, video and résumé preparation.
 
 - The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
@@ -322,6 +326,14 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 10.5, December 26, 2026.** The [acceptance checklist](docs/v1-acceptance.md) records the commands and pending live checks.
+
+- The locked offline AI import check passed. `uv run --no-sync --offline python -m pytest -q tests --tb=short --show-capture=no` passed 494 tests in 497.66 seconds with 34 Dagster beta and deprecation warnings. The focused run below also covered the additional truncated-summary case added after full-suite collection.
+
+- The focused offline AI and assistant suites passed 93 tests in 30.82 seconds. An earlier focused run hit Streamlit's three-second startup timeout. The optional-dependency test now uses the same 25-second timeout as the rest of the assistant suite.
+- `docker compose config --quiet`, `docker build -t urbanpulse-311:acceptance .` and `docker run --rm --network none urbanpulse-311:acceptance` passed. The build generated the dbt manifest. Dagster loaded the definitions. Streamlit AppTest in an isolated container opened the dashboard and verified the missing-AI setup prompt. No runtime mounts, provider calls or ingestion runs were used for these checks.
+- Hosted CI and the Version 1.0 live rehearsal remain unverified.
 
 **Phase 10.2.1, December 25, 2026.** After disconnecting DBeaver, `uv run --no-sync --offline --env-file .env python -B -m urbanpulse_311.agent.tools.metadata` returned five Windows Gold models with 39 column entries. The fact model has 14 columns including request_date (DATE). No business rows or inference were requested. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py` passed 16 tests in 6.92 seconds. Three new cases covered catalog filtering, missing storage/models and simulated writer contention.
 
@@ -582,6 +594,9 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 9. Known issues and technical debt
 
+- The SQL row cap bounds returned rows. Query cost and bytes per row still vary. A truncated preview cannot establish the total.
+- The Docker image supports the core dashboard and displays setup guidance on the AI page. Use the local AI environment for the demonstration.
+
 - Local Qwen3 reported thinking support limited to true. The false setting is a preference. Structured output completed within the token cap, but an earlier answer misstated the relationship between timestamps and checkpoints. Schema validation cannot establish factual correctness.
 
 - Fresh incremental scans verify the ledger chain and latest committed files. Older files and mixed-time backups still require separate integrity checks.
@@ -598,20 +613,23 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 10. Pending tasks
 
+- Complete the [live acceptance checklist](docs/v1-acceptance.md). Verify the hosted CI run after an approved push. Phase 11 portfolio work is pending approval.
+- MCP, Bedrock, RAG, vector databases, multi-agent architecture and cloud deployment are outside Version 1.0.
+
 - Defer daily partition footer checks, consistent snapshots with concurrent writes, trends, thresholds, scheduled quality checks and remediation.
 
-- Phase 11 will compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
+- Beyond Version 1.0, compare successive live publications for business changes, timestamps and possible deletions. Confirm the source timezone.
 - Validate actual Windows sleep, launcher shutdown, daemon recovery and compute log capture under separate approval.
 - Investigate 363 closures before creation across 21 days, including 194 on November 30, without rewriting Bronze values. Improve live worker memory sampling before future benchmarks.
 
 ## 11. Recommended next steps
 
-1. Verify live Streamlit failure investigation and inspect both tool results with Show technical details.
+1. Rehearse the Version 1.0 acceptance checklist and record any untested cases.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-ai-reliability-agent` is at `ae86fc0` (Phase 10.3.5). Phase 10.4.1 through 10.4.5 changes are local.
+Branch `feature/nyc311-ai-reliability-agent` is at `796644d` (Phase 10.4.5). Phase 10.5 changes are local.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

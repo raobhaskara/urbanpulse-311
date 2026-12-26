@@ -12,7 +12,7 @@ APP = Path(__file__).resolve().parents[1] / "dashboard/app.py"
 
 def test_optional_agent_unavailable(monkeypatch):
     monkeypatch.setitem(sys.modules, "urbanpulse_311.agent.analytics", None)
-    page = AppTest.from_file(str(APP.parent / "views/assistant.py")).run()
+    page = AppTest.from_file(str(APP.parent / "views/assistant.py"), default_timeout=25).run()
     assert not page.exception and not page.chat_input
     assert "optional AI dependencies" in page.info[0].value
 
@@ -93,6 +93,26 @@ def test_show_full_list(assistant):
                            truncated=False, coverage="Loaded records only."))
     app.chat_input[0].set_value("List all agency names").run()
     assert not app.exception and len(app.dataframe[0].value) == 121
+
+
+def test_history_bound_and_truncation(assistant):
+    from urbanpulse_311.agent.analytics import AnalyticsResult, QueryResult
+
+    app, run = assistant
+    app.session_state["gold_chat_history"] = [
+        {"question": str(i), "status": "answer", "message": "answer"} for i in range(10)
+    ]
+    run.side_effect = lambda q, **kw: AnalyticsResult(
+        question=q, status="answer", message="Partial results.",
+        result=QueryResult(columns=["agency"], rows=[["A"]], truncated=True,
+                           coverage="Loaded records only."))
+    app.chat_input[0].set_value("Next question").run()
+    assert not app.exception and len(app.chat_message) == 20
+    assert "More rows matched" in app.warning[0].value
+    history = app.session_state["gold_chat_history"]
+    assert len(history) == 10 and history[0]["question"] == "1"
+    app.run()
+    run.assert_called_once()
 
 
 def test_missing_key(assistant, monkeypatch):

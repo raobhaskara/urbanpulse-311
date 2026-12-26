@@ -280,12 +280,13 @@ and DATE literals joined by AND or OR. Group by columns and order by columns or 
 Joins, subqueries, SELECT *, file readers and writes are outside the supported subset.
 
 DuckDB opens read-only with external access disabled. Results include column names,
-rows and a truncation flag. The SQL tool returns all matching rows unless SQL specifies
-LIMIT. For lists use SELECT DISTINCT, for example
+rows and a truncation flag. The tool limits output to 1,000 rows, respecting smaller
+SQL limits. One extra row detects overflow. Aggregation and ordering run before
+the cap. Only the final result size is bounded. For lists use SELECT DISTINCT, for example
 `SELECT DISTINCT agency_name FROM gold.fct_311_requests WHERE agency_name IS NOT NULL AND agency_name <> '' ORDER BY agency_name`.
 The local result is held in memory. Prefer filtered or aggregate queries for large datasets.
-The agent sends only columns, row count and coverage to the model for results over
-100 rows or 12,000 serialized characters. The dashboard displays the full multirow result.
+The agent sends only columns, returned row count, truncation and coverage for results over
+100 rows or 12,000 serialized characters. Use COUNT(*) for totals on the fact table.
 The CLI exits with a nonzero code on rejection. Try `SELECT COUNT(*) FROM main.silver_311_current`
 to see a rejected query. The separate gold_agent demo remains metadata-only.
 

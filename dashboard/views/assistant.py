@@ -44,7 +44,7 @@ def show_details(exchange: dict, developer: bool) -> None:
         else:
             st.info("No rows matched this query in the loaded data.")
         if result["truncated"]:
-            st.warning("Only part of the result is shown.")
+            st.warning(f"Showing {count:,} rows. More rows matched. Narrow your filters or ask for a count.")
         st.caption(f'{result["coverage"]} Some dates may be missing or incomplete.')
 
     if not developer or "elapsed_seconds" not in exchange:
@@ -82,6 +82,7 @@ def show_details(exchange: dict, developer: bool) -> None:
             st.code(exchange["sql"], language="sql")
 
 
+MAX_EXCHANGES = 10
 key = "gold_chat_history"
 if st.session_state.get("gold_chat_provider") != (settings.provider, settings.model):
     st.session_state[key] = []
@@ -170,7 +171,8 @@ def show_answer(exchange: dict) -> None:
     show_details(exchange, developer)
 
 
-for exchange in history:
+# Reserve one visible slot for a new response without another Streamlit rerun.
+for exchange in history[-(MAX_EXCHANGES - 1):] if question else history:
     with st.chat_message("user"):
         st.text(exchange["question"])
     with st.chat_message("assistant", avatar=":material/auto_awesome:"):
@@ -188,4 +190,5 @@ if question:
                 exchange = {"question": question, "status": "error",
                             "message": "Could not complete the analysis. Check your provider and the relevant data service."}
         history.append(exchange)
+        del history[:-MAX_EXCHANGES]
         show_answer(exchange)

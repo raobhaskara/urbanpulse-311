@@ -47,10 +47,11 @@ input to local validation. **View proposed SQL** means no successful result was
 recorded. A query can succeed even if the final explanation fails. Its rows remain
 visible. An empty result and a single row with a zero count appear separately.
 
-The page keeps the conversation and full results in the Streamlit session. Toggle
+The page keeps the latest ten exchanges in the Streamlit session. Each query
+returns up to 1,000 rows. A warning means more rows matched. Toggle
 **Show technical details** to review all previous answers without another request.
 **New chat** clears the session conversation. Changing providers or models also clears it.
-History is temporary and large tables can increase memory use. Each follow-up sends
+History is temporary. Each follow-up sends
 short excerpts from up to three recent answers or clarifications including prior
 questions and SQL. Earlier tables and errors are excluded. The agent queries Gold again.
 

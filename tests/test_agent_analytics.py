@@ -68,17 +68,19 @@ def test_list_scope():
     assert list_query("Show top 5 agency names") is None
 
 
-def test_large_list_stays_local(chat, tmp_path):
+@pytest.mark.parametrize("size", [131, 1001])
+def test_large_list_stays_local(chat, tmp_path, size):
     with duckdb.connect(str(tmp_path / "silver/nyc311.duckdb")) as db:
         db.execute("""CREATE TABLE gold.fct_311_requests AS
-            SELECT 'ExampleName' || i AS agency_name FROM range(131) t(i)""")
+            SELECT 'ExampleName' || i AS agency_name FROM range(?) t(i)""", [size])
     sql = "SELECT DISTINCT agency_name FROM gold.fct_311_requests ORDER BY agency_name ASC"
     chat.side_effect = [turn(META), turn(("execute_gold_sql", {"sql": sql})),
-                        turn(text='{"answer":"131 names."}')]
+                        turn(text='{"answer":"See the local list."}')]
     reply = run_analytics("List all agency names")
-    assert len(reply.result.rows) == 131
+    assert len(reply.result.rows) == min(size, 1000)
     final = str(chat.await_args_list[-1].kwargs["messages"][-1])
-    assert "local_row_count" in final and "131" in final and "ExampleName" not in final
+    assert "local_row_count" in final and str(min(size, 1000)) in final and "ExampleName" not in final
+    assert f'"truncated": {json.dumps(size > 1000)}' in final
 
 
 def test_full_exchange(chat, capsys):

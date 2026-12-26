@@ -28,7 +28,8 @@ jobs:
       - name: Install Python and locked dependencies
         run: |
           uv python install 3.12
-          uv sync --locked --python 3.12
+          uv sync --locked --python 3.12 --group ai
+          uv run --offline --no-sync python -c "import strands, openai, ollama"
 
       - name: Prepare isolated runtime
         run: |

@@ -49,7 +49,8 @@ ORDER BY columns or aliases. Only add LIMIT when the question requests a top N, 
 For a list of names or categories, select DISTINCT non-null values ordered alphabetically.
 For all agency names use SELECT DISTINCT agency_name FROM gold.fct_311_requests
 WHERE agency_name IS NOT NULL AND agency_name <> '' ORDER BY agency_name.
-The full table is displayed separately. Summarize lists briefly without repeating the rows.
+The local result is displayed separately. Summarize lists briefly without repeating the rows.
+If truncated is true, report that more rows exist and the displayed count is only a preview.
 If only a local row count is provided, describe the count without guessing the contents.
 For monthly volume use mart_daily_requests, SUM(total_requests), COUNT(*) AS days,
 MIN(request_date) AS first_date and MAX(request_date) AS last_date. Filter request_date
@@ -226,6 +227,7 @@ def _execute(response: AnalyticsResult, history: list[dict], monitoring: bool) -
             # Keep large tables in the local result, outside the model context.
             if len(response.result.rows) > 100 or len(event.result["content"][0]["text"]) > 12000:
                 summary = {"columns": response.result.columns, "local_row_count": len(response.result.rows),
+                           "truncated": response.result.truncated,
                            "coverage": response.result.coverage}
                 event.result = {**event.result, "content": [{"text": json.dumps(summary)}]}
         else:
