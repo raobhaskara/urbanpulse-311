@@ -61,7 +61,17 @@ The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-moni
 
 SQLite, Dagster and DuckDB remain the storage and orchestration stack.
 
-## Optional local agent
+## Optional Strands agent
+
+Run `uv run --locked --group ai streamlit run dashboard/app.py` and open
+[AI Assistant](docs/streamlit-dashboard.md#ai-assistant) for analytics and contextual follow-ups.
+Choose a Business Analytics suggestion, edit it and press Enter. Turn on Developer
+mode to inspect the SQL, tools and token usage. Operational questions are previews.
+The other three pages work without AI dependencies.
+
+The [analytics CLI](docs/ai-reliability-agent.md) accepts a question, displays generated SQL and returns a Gold result with a model explanation. OpenAI mode sends the catalog and result rows to the provider.
+
+See the [OpenAI setup](docs/ai-reliability-agent.md) for paid API use and the manual Gold SQL demonstration. Ollama remains the default for fresh checkouts.
 
 With Ollama running and `qwen3:4b` installed locally, ask the example question from the repository root.
 

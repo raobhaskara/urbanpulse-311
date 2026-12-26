@@ -10,6 +10,55 @@ uv run streamlit run dashboard/app.py
 
 Open [localhost:8501](http://localhost:8501). Switch between Business Analytics, Pipeline Health and Data Quality. A dash means unavailable. The app listens on the loopback interface. Stop it with Ctrl+C.
 
+## AI Assistant
+
+From the repository root, stop the existing local dashboard with Ctrl+C and restart it with the optional dependencies.
+
+```powershell
+uv run --locked --group ai streamlit run dashboard/app.py
+```
+
+Open [localhost:8501](http://localhost:8501) and choose **AI Assistant**.
+Check the provider badge before submitting. See [provider setup](ai-reliability-agent.md)
+for local .env settings. Restart after changing providers. In OpenAI mode each submission
+may incur charges and shares the question, catalog and small query results with OpenAI.
+Results over 100 rows or 12,000 serialized characters stay local with only column names,
+row count and coverage sent for explanation. Multirow results appear as a scrollable table.
+Try “List all agency names” to see distinct names across loaded requests. Enable
+**Developer mode** and expand
+**View SQL** to inspect the query sent to the restricted tool. Simple unfiltered
+lists of agency names, agency codes, boroughs, complaint types and statuses use
+ordered DISTINCT queries. Restart Streamlit after changing imported Python modules.
+At the start of a chat, choose a **Business Analytics** suggestion to fill the prompt.
+Edit it or type your own question and press Enter to submit. **Pipeline Health** and
+**Data Quality** offer previews only. Selecting a preview does not fill the prompt
+or invoke the agent. Use the dedicated dashboard pages for current operational data.
+Avoid including private information. Close writable DuckDB clients first.
+
+Answers, coverage and tables remain visible with Developer mode off. A two-column
+result with 2–10 distinct boroughs followed by a numeric measure also gets a bar chart.
+In Developer mode, the **Execution summary** identifies the provider and model for the saved answer.
+Response time covers the entire agent call. Token counts cover the model turns
+with reported usage. A dash means unavailable. Expand **Tool activity** for the
+completed calls in order and the Gold models discovered. **View SQL** shows the
+input to local validation. **View proposed SQL** means no successful result was
+recorded. A query can succeed even if the final explanation fails. Its rows remain
+visible. An empty result and a single row with a zero count appear separately.
+
+The page keeps the conversation and full results in the Streamlit session. Toggle
+**Developer mode** to review all previous answers without another request.
+**New chat** clears the session conversation. Changing providers or models also clears it.
+History is temporary and large tables can increase memory use. Each follow-up sends
+short excerpts from up to three recent answers or clarifications including prior
+questions and SQL. Earlier tables and errors are excluded. The agent queries Gold again.
+
+Try “Which borough had the most requests in December 2026?”, then “What were the top
+five complaint types in that borough?” and “What about November?”. Inspect **View SQL**
+to verify the borough, year and month. Restate older details if the context has expired.
+Dashboard filters do not apply. Answers reflect loaded Gold records and may cover only part
+of the requested period. Without the optional group this page displays startup instructions.
+The existing Docker image does not install the AI group.
+
 ## Business Analytics
 
 Use the inclusive creation-date range and borough and agency selectors together. Empty selections include every category. Reset restores all dates and categories. The aggregate query groups Gold by date, borough, agency and status before closing DuckDB. The filters operate in memory because the individual marts do not retain all three dimensions.

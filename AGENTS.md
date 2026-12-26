@@ -50,10 +50,27 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 10.1 is a standalone, tool-free CLI example. Keep Strands and Ollama
+Phase 10.3.5 keeps technical details behind Developer mode. Business
+suggestions prefill the editable chat input. Pipeline Health and Data Quality
+are previews until their tools are approved. Never invoke the agent on selection.
+Keep printing, process exits and .env loading outside the shared function.
+Only explicit submissions may trigger inference. Keep prior results in session
+state. Send bounded excerpts from at most three answers or clarifications,
+excluding result tables and errors. Clear context on New chat or provider/model
+change. Show successful tools separately from proposed SQL and keep unavailable
+usage distinct from zero.
+Require one successful metadata
+lookup before a single restricted SQL query. Keep the gold_agent demo
+metadata-only. Preserve SQLGlot validation and rebuilt statements with
+bound filter values. Use DISTINCT for lists. Keep full results local and send only
+summary metadata for large tables. Mock both SDKs
+in tests. Keep keys outside Git and do not run billable inference without approval.
+Keep reads short, read-only and restricted to approved Gold columns.
+Phase 10.1
+remains a standalone, tool-free CLI example. Keep Strands and Ollama
 in the optional `ai` group. Run its offline tests with
-`uv run --locked --offline --group ai python -m pytest tests/test_local_agent.py -v`.
-Use mocked Ollama responses in tests. Keep Dagster discovery, Docker and
+`uv run --locked --offline --group ai python -m pytest tests/test_local_agent.py tests/test_agent_metadata.py tests/test_agent_sql.py tests/test_agent_analytics.py -v`.
+Keep Dagster discovery, Docker and
 Streamlit independent of the optional SDK. Do not claim live diagnosis or
 guaranteed thinking suppression. Bedrock, MCP and diagnostic tools await
 separate approval. Phase 9 merged through PR #11 after hosted CI passed.
