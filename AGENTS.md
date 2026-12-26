@@ -18,6 +18,7 @@ public data.
 
 - Docker and Docker Compose
 - GitHub Actions CI
+- Optional local Strands Agents SDK, Ollama and Pydantic for Phase 10.1
 
 ## Development Approach
 - Act as a senior data engineering mentor.
@@ -49,7 +50,13 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 9.6 completed local validation. Hosted CI awaits an approved push.
+Phase 10.1 is a standalone, tool-free CLI example. Keep Strands and Ollama
+in the optional `ai` group. Run its offline tests with
+`uv run --locked --offline --group ai python -m pytest tests/test_local_agent.py -v`.
+Use mocked Ollama responses in tests. Keep Dagster discovery, Docker and
+Streamlit independent of the optional SDK. Do not claim live diagnosis or
+guaranteed thinking suppression. Bedrock, MCP and diagnostic tools await
+separate approval. Phase 9 merged through PR #11 after hosted CI passed.
 Keep recorded sample counts separate from fresh checkout behavior. Keep Docker
 Dagster on host loopback port 3001 and Streamlit on 8502 to coexist
 with Windows. The Docker checkpoint starts at 2026-12-25T02:50:00Z.

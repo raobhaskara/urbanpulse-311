@@ -47,6 +47,7 @@ Select a completed date on `nyc311_bronze_requests` and click Materialize. Each 
 | Implemented | [Pipeline Health](docs/streamlit-dashboard.md#pipeline-health) with read-only Dagster GraphQL history and processing freshness |
 | Implemented | [Data Quality dashboard](docs/streamlit-dashboard.md#data-quality) with native and dbt evaluations, filters and diagnostic SQL |
 | Implemented | [GitHub Actions workflow](.github/workflows/ci.yml) for locked installs, manifest generation, definition checks, tests and Docker validation |
+| Implemented | [Local Strands and Ollama example](docs/ai-reliability-agent.md) with Pydantic validation and token metrics |
 | Planned | Cross-publication validation |
 
 The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) defaults to stopped. When enabled, it logs recovery guidance in Dagster sensor ticks without submitting retries or sending external alerts.
@@ -55,10 +56,20 @@ The [local failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-moni
 
 - Phase 8 — Local Streamlit and Plotly dashboard. Run `uv run streamlit run dashboard/app.py` from the repository root, then open [localhost:8501](http://localhost:8501). Start Dagster for Pipeline Health and Data Quality.
 - Phase 9 — [Start Docker Compose](docs/docker-deployment.md#start-both-services) for isolated Dagster (port 3001) and Streamlit (port 8502). The [live demonstration](docs/docker-deployment.md#phase-94-live-demonstration) verified 15,248 requests through Gold and persistence across container recreation. Demo data stays in local volumes. [CI](docs/docker-deployment.md#github-actions-ci) validates branch pushes and pull requests into `main`.
-- Phase 10 — AI reliability agent.
+- Phase 10.1 — Local question answering with Strands and Qwen3. Diagnostic tools and live pipeline access remain outside this milestone.
 - Phase 11 — Performance benchmarks, portfolio video and résumé.
 
 SQLite, Dagster and DuckDB remain the storage and orchestration stack.
+
+## Optional local agent
+
+With Ollama running and `qwen3:4b` installed locally, ask the example question from the repository root.
+
+```powershell
+uv run --locked --group ai python -m urbanpulse_311.agent
+```
+
+The agent explains a watermark and checkpoint without reading pipeline data. See the [line-by-line walkthrough](docs/ai-reliability-agent.md) for environment settings, example output and offline tests. The existing dashboard and Docker services do not require the AI group.
 
 ## Runtime settings
 

@@ -1,6 +1,8 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 9.6 — Local review complete.** The [first-run guide](docs/docker-deployment.md#first-run-with-empty-volumes) distinguishes empty volumes from the recorded demonstration. The [workflow](.github/workflows/ci.yml) is local. Hosted validation requires an approved push. See the [CI walkthrough](docs/docker-deployment.md#github-actions-ci).
+**Phase 10.1 — Strands fundamentals and local Ollama.** The [terminal example](docs/ai-reliability-agent.md) asks a fixed question, validates the answer with Pydantic and reports elapsed time and available token usage. It has no tools or pipeline data access. Bedrock, MCP, dashboard integration and diagnostics remain outside this milestone.
+
+**Phase 9 — Docker and CI merged.** [PR #11](https://github.com/raobhaskara/urbanpulse-311/pull/11) merged at `d6d2d04` after [hosted CI](https://github.com/raobhaskara/urbanpulse-311/actions/runs/51825600198) passed with 373 tests. See the [first-run guide](docs/docker-deployment.md#first-run-with-empty-volumes).
 
 **Phase 9.4 — Live Docker demonstration verified.** The [Docker walkthrough](docs/docker-deployment.md#phase-94-live-demonstration) records the sample window, checkpoint and dashboard results.
 
@@ -44,10 +46,16 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | PyArrow | 26.0.1 |
 | pytest | 9.2.0 |
 | urbanpulse_311 | 0.1.0 |
+| Strands Agents SDK (optional) | 1.71.0 |
+| Ollama Python client (optional) | 0.6.5 |
+| Pydantic | 2.14.4 |
+| Local Ollama server and model | 0.40.26, qwen3:4b |
 
 The isolated Linux image used Python 3.12.16. Phase 9.3 verified Docker Engine 29.9.3 and Compose 5.7.0 on the host.
 
 ## 3. Completed milestones
+
+Phase 10.1 demonstrated local question answering, validated settings, structured output, timing, token counts and mocked failure handling.
 
 Phase 9.6 reviewed the local changes, documented fresh startup and rechecked the running demonstration and CI image.
 
@@ -177,6 +185,7 @@ urbanpulse-311/
 ├── dashboard/{app.py,queries.py,dagster_api.py,views/}
 ├── analytics/{dbt_project.yml,profiles.yml,models/}
 ├── docs/docker-deployment.md
+├── docs/ai-reliability-agent.md
 ├── docs/{streamlit-dashboard.md,dbt-analytics.md,source-analysis.md,bronze-ingestion.md,partitions-backfills.md,phase-3-review.md,incremental-ingestion-design.md,immutable-bronze.md,jobs-schedules-sensors.md,data-quality-reconciliation.md}
 ├── pyproject.toml
 ├── scripts/{initialize_instance.py,start-dagster.ps1}
@@ -192,6 +201,7 @@ urbanpulse-311/
 │   ├── partitions.py
 │   ├── backfill.py
 │   ├── runtime.py
+│   ├── agent/{__init__.py,__main__.py,config.py,local_agent.py}
 │   ├── assets/{__init__.py,dbt_analytics.py,bronze_incremental.py,source_profile.py,bronze_requests.py,silver_requests.py}
 │   ├── components/{__init__.py,socrata_profile_component.py}
 │   ├── contracts/{__init__.py,nyc311.py,bronze.py,nyc311_schema.json,observation.py,manifest.py}
@@ -204,6 +214,7 @@ urbanpulse-311/
 │       └── nyc311_source/defs.yaml
 ├── tests/
 │   ├── test_runtime_config.py
+│   ├── test_local_agent.py
 │   ├── __init__.py
 │   ├── conftest.py
 │   ├── fixtures/{socrata_metadata.json,socrata_sample.json,bronze_pages.json}
@@ -271,6 +282,12 @@ urbanpulse-311/
 `nyc311_bronze_requests` in `bronze` depends on `nyc311_source_profile`. Both use `socrata`. Bronze writes through `bronze_parquet`. The historical `urbanpulse_persistence_check` job ran outside the project. It remains separate from the registered profile.
 
 ## 8. Testing and validation results
+
+**Phase 10.1 pipeline regression.** A separate temporary Windows environment created with `uv sync --locked --offline --no-group ai` contained neither Strands nor the Ollama SDK. `uv run --offline --no-sync dg check defs` passed YAML and definition loading, with the temporary environment mismatch and existing beta warnings. `uv run --offline --no-sync python -m pytest -q tests --tb=short --show-capture=no` passed 381 tests with 5 expected SDK skips and 34 warnings in 472.95 seconds. The five skipped tests passed separately with AI dependencies. No hosted CI run for this branch yet.
+
+**Final Phase 10.1 example.** After an incorrect generated answer, the system prompt was grounded in the SQLite checkpoint schema. A local Qwen3 run with explicit environment settings correctly explained that the checkpoint stores the watermark, observation ID and extraction bounds. It took 9.25 seconds with 121 input and 33 output tokens. All 13 agent tests passed again in 3.26 seconds, including a new assertion that the verified fact reaches the provider.
+
+**Phase 10.1, December 25, 2026.** The owner observed two local responses taking 5.64 and 5.06 seconds with 95 input tokens each and 35 and 32 output tokens respectively. These runs preceded environment wiring. The wired configuration and provider request were verified offline. All 13 cases in `tests/test_local_agent.py` passed with the AI group, including the owner's independent run. Tests mock the asynchronous Ollama client and require no live inference.
 
 **Phase 9.6, December 25, 2026.** Compose configuration, actionlint and the offline CI image definition check passed. Dagster emitted its existing backfill policy beta warning. Both loopback services were healthy. Mount inspection confirmed named volumes and read-only Streamlit access. Read-only queries confirmed six successes, two stopped schedules, two stopped sensors, two Silver receipts, 15,248 rows each in Silver and Gold facts, 13 passing checks and one warning. No additional ingestion or container recreation was needed. The 373-test result below is from Phase 9.5.
 
@@ -523,6 +540,8 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 9. Known issues and technical debt
 
+- Local Qwen3 reported thinking support limited to true. The false setting is a preference. Structured output completed within the token cap, but an earlier answer misstated the relationship between timestamps and checkpoints. Schema validation cannot establish factual correctness.
+
 - Fresh incremental scans verify the ledger chain and latest committed files. Older files and mixed-time backups still require separate integrity checks.
 
 - Dagster 1.13.35 flags the explicit asset `backfill_policy` parameter as beta. Recheck the one-day policy on upgrade. Pool enforcement depends on using the configured instance.
@@ -545,12 +564,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Review Phase 9 for staging and commits. After an approved push, verify the hosted CI run against the pushed commit.
+1. Review the [Phase 10.1 example](docs/ai-reliability-agent.md) and its limitations before deciding on further work.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-docker-cicclrar` starts at `445d4f0` (Phase 8 merge, PR #10). Phase 9.1 through 9.6 changes are local.
+Branch `feature/nyc311-ai-reliability-agent` starts at `d6d2d04` (Phase 9 merge, PR #11). Phase 10.1 changes are local.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
