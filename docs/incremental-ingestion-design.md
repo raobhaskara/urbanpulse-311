@@ -2,9 +2,8 @@
 
 December 22, 2026 Pacific | Dataset `erm2-nwe9`. Phase 4.8 hardening
 has offline coverage. The Phase 4.7 live results predate these changes.
-The project owner reports mentor acceptance of Phase 3.
 
-## Phase 4.8 mentor review
+## Phase 4.8 design review
 
 | Review question | Decision and evidence |
 |---|---|

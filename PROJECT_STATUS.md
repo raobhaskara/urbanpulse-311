@@ -1,6 +1,8 @@
 ﻿# UrbanPulse 311 project status
 
-**Phase 10.4.5 — Streamlit integration, December 26, 2026.** One [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) conversation supports Gold analytics, pipeline health and failure investigation. Technical details reveal saved evidence without another model request. The selected offline suites passed 145 tests in 74 seconds with one existing Dagster backfill_policy beta warning. Live browser validation remains pending.
+**Phase 11 — System documentation, December 26, 2026.** The [README](README.md), [architecture and agent diagrams](docs/architecture.md), [release notes](CHANGELOG.md) and [deferred scope](docs/deferred-features.md) describe the Version 1.0 release candidate. Functional scope remains frozen.
+
+**Phase 10.4.5 — Streamlit integration, December 26, 2026.** One [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) conversation supports Gold analytics, pipeline health and failure investigation. Technical details reveal saved evidence without another model request. The selected offline suites passed 145 tests in 74 seconds with one existing Dagster backfill_policy beta warning. The owner subsequently demonstrated a failed-run investigation in Streamlit.
 
 **Phase 10.4.4 — Dynamic tool selection, December 26, 2026.** The owner verified live terminal failure discovery and diagnosis for the same December 22 Bronze run. The diagnostic indicated a missing starting point. The selected offline suites passed 144 tests.
 
@@ -38,9 +40,9 @@
 
 **Phase 9.4 — Live Docker demonstration verified.** The [Docker walkthrough](docs/docker-deployment.md#phase-94-live-demonstration) records the sample window, checkpoint and dashboard results.
 
-**Phase 9.1 — Runtime configuration.** The owner confirmed Phase 8 mentor acceptance. The dashboard and backfill CLI share a configurable Dagster GraphQL URL. The dbt profile supports Linux HOME and preserves the Windows default. The repository and demonstration video are the primary portfolio deliverables.
+**Phase 9.1 — Runtime configuration.** The dashboard and backfill CLI share a configurable Dagster GraphQL URL. The dbt profile supports Linux HOME and preserves the Windows default.
 
-**Phase 7.4 — Dagster analytics execution verified.** The owner confirmed mentor acceptance of Phase 6. Phase 7.2 has five models and nine configured dbt tests. The first Dagster build materialized five models and passed nine checks.
+**Phase 7.4 — Dagster analytics execution verified.** Phase 7.2 has five models and nine configured dbt tests. The first Dagster build materialized five models and passed nine checks.
 
 **Phase 6 — Data quality and reconciliation.** Five native checks are available in the manual `nyc311_quality_job`. See the [UI walkthrough](docs/data-quality-reconciliation.md).
 
@@ -50,9 +52,9 @@
 
 **Phase 5.2 registers two UTC schedules, both stopped by default.** See [job boundaries](docs/jobs-schedules-sensors.md#51-explicit-asset-jobs) and [schedule controls](docs/jobs-schedules-sensors.md#52-schedules). **The [Silver catch-up sensor](docs/jobs-schedules-sensors.md#53-silver-catch-up-sensor) and [Phase 5.4 failure monitor](docs/jobs-schedules-sensors.md#54-local-failure-monitoring) both default to stopped.**
 
-**Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [mentor review](docs/incremental-ingestion-design.md#phase-48-mentor-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 11.
+**Phase 4.8.8 fixed the force_refresh integrity bypass.** See the [design review](docs/incremental-ingestion-design.md#phase-48-design-review). Observation-history analytics remain proposed. Phase 4.8.3 fixes an exclusive UTC end for each incremental scan. Publication skipping remains opt-in. Silver retains durable conflict reports. All new daily backfills use versioned storage. Incremental scans use a source-driven watermark with a one-hour overlap and a publication check. Silver consumes both paths. The owner deferred verification of genuine business-field changes across live publications to Phase 11.
 
-**Phase 4.7 — Fresh incremental-only main runtime and replay verified. Live historical bootstrap reconciled. December 20 coverage remains provisional. The evidence below includes historical trials from before the development reset.** The owner reports mentor acceptance of Phases 2A, 2B and 3. The mentor accepted the [source exploration](docs/source-analysis.md) per the project owner. The change detection strategy is accepted. Its coverage remains under investigation.
+**Phase 4.7 — Fresh incremental-only main runtime and replay verified. Live historical bootstrap reconciled. December 20 coverage remains provisional. The evidence below includes historical trials from before the development reset.** See the [source exploration](docs/source-analysis.md). The change detection strategy is accepted. Its coverage remains under investigation.
 
 ## 1. Project objective
 
@@ -87,13 +89,13 @@ The isolated Linux image used Python 3.12.16. Phase 9.3 verified Docker Engine 2
 
 ## 3. Completed milestones
 
-Phase 10.4 delivered two Gold tools and four Dagster tools in one assistant. The owner demonstrated a live Streamlit diagnosis of the December 22 Bronze failure. The screenshot showed the reported configuration symptom and uncertainty about root cause.
+Phase 10.4 delivered two Gold tools and four Dagster tools in one assistant. The owner demonstrated a live Streamlit diagnosis of the December 22 Bronze failure. The response identified the reported configuration symptom and uncertainty about root cause.
 
 **Phase 10.2.3, December 25, 2026.** The documented December query returned 253,708 loaded requests across 24 dates. A separate fact count matched with dates December 1–24. Neither proves full source coverage. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py tests/test_agent_sql.py` passed 39 tests. `uv lock --check --offline` verified 172 packages. No model invoked the SQL tool.
 
 Phase 10.2.1 verified direct metadata discovery against the Windows Gold catalog.
 
-**Phase 10.2.2, December 25, 2026.** `uv run --no-sync --offline --env-file .env python -B -m urbanpulse_311.agent.gold_agent` verified a Qwen3 call with empty arguments, five returned models and a second-turn answer in 151.33 seconds (1,466 input and 405 output tokens). Earlier attempts hit the token limit. The final answer identified the daily mart and date but ambiguously said “count total_requests”. The CLI now displays a separate teaching reminder to sum daily totals. No analytical SQL ran. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py` covers successful, missing, skipped and repeated lookups.
+**Phase 10.2.2, December 25, 2026.** `uv run --no-sync --offline --env-file .env python -B -m urbanpulse_311.agent.gold_agent` verified a Qwen3 call with empty arguments, five returned models and a second-turn answer in 151.33 seconds (1,466 input and 405 output tokens). Earlier attempts hit the token limit. The final answer identified the daily mart and date but ambiguously said “count total_requests”. The CLI now displays a separate reminder to sum daily totals. No analytical SQL ran. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py` covers successful, missing, skipped and repeated lookups.
 
 Phase 10.1 demonstrated local question answering, validated settings, structured output, timing, token counts and mocked failure handling.
 
@@ -165,7 +167,7 @@ Phase 5.1 added explicit asset jobs and offline job execution tests after Phase 
 
 - **Phase 3.7.** [Native backfill results](docs/partitions-backfills.md#phase-37-native-seven-day-backfill) cover December 11-17, 2026. Seven daily files reconciled with 76,388 distinct requests.
 
-**Phase 3.8** reviewed [20 acceptance criteria](docs/phase-3-review.md). Nineteen met, one partially measured. The owner reports mentor acceptance.
+**Phase 3.8** reviewed [20 acceptance criteria](docs/phase-3-review.md). Nineteen met, one partially measured.
 
 **Phase 4.1 baseline extension.** [14 additional daily partitions](docs/partitions-backfills.md#phase-41-historical-extension) succeeded. The comparison across newer publications remains pending.
 
@@ -306,7 +308,7 @@ urbanpulse-311/
 - `BronzeParquetIOManager` uses a local daily lock, full readback and atomic pointer publication. `URBANPULSE_DATA_ROOT` defaults to `$HOME/urbanpulse_runtime/data`. See [storage and recovery](docs/bronze-ingestion.md#publication-and-recovery).
 
 - DuckDB 1.5.6 holds Silver current rows and processing receipts in a single transaction per observation. See [Phase 4.6](docs/incremental-ingestion-design.md#46-duckdb-silver-current-state).
-- Phase 9 covers Docker and GitHub Actions CI. Public hosting is outside scope. Phase 10 covers the AI reliability agent and Phase 11 covers portfolio, video and résumé preparation.
+- Phase 9 covers Docker and GitHub Actions CI. Public hosting is outside scope. Phase 10 covers the AI reliability agent and Phase 11 covers system documentation and release preparation.
 
 - The Bronze `DailyPartitionsDefinition` starts on 2020-01-01 and exposes completed `America/New_York` days at the next local midnight. The source timezone remains an assumption.
 
@@ -327,13 +329,17 @@ urbanpulse-311/
 
 ## 8. Testing and validation results
 
+**Phase 11 visual verification, December 26, 2026 Pacific.** Six local Streamlit and Dagster views are linked from the [README](README.md). Live OpenAI queries exercised the Gold agency ranking and two-step failure investigation. The December 1–23 dashboard showed 253,158 loaded requests. The local quality view showed nine passes and five unevaluated checks. No pipeline runs were launched for these captures.
+
+**Phase 11 documentation review, December 26, 2026.** Local checks cover relative links, section anchors and Markdown fences. GitHub rendering remains to be inspected. No application code changed.
+
 **Phase 10.5, December 26, 2026.** The [acceptance checklist](docs/v1-acceptance.md) records the commands and pending live checks.
 
 - The locked offline AI import check passed. `uv run --no-sync --offline python -m pytest -q tests --tb=short --show-capture=no` passed 494 tests in 497.66 seconds with 34 Dagster beta and deprecation warnings. The focused run below also covered the additional truncated-summary case added after full-suite collection.
 
 - The focused offline AI and assistant suites passed 93 tests in 30.82 seconds. An earlier focused run hit Streamlit's three-second startup timeout. The optional-dependency test now uses the same 25-second timeout as the rest of the assistant suite.
 - `docker compose config --quiet`, `docker build -t urbanpulse-311:acceptance .` and `docker run --rm --network none urbanpulse-311:acceptance` passed. The build generated the dbt manifest. Dagster loaded the definitions. Streamlit AppTest in an isolated container opened the dashboard and verified the missing-AI setup prompt. No runtime mounts, provider calls or ingestion runs were used for these checks.
-- Hosted CI and the Version 1.0 live rehearsal remain unverified.
+- Hosted CI passed for [the feature push](https://github.com/raobhaskara/urbanpulse-311/actions/runs/51990096155) and [PR #12](https://github.com/raobhaskara/urbanpulse-311/actions/runs/51996751468), including offline tests and Docker validation. The Version 1.0 functional validation remains pending.
 
 **Phase 10.2.1, December 25, 2026.** After disconnecting DBeaver, `uv run --no-sync --offline --env-file .env python -B -m urbanpulse_311.agent.tools.metadata` returned five Windows Gold models with 39 column entries. The fact model has 14 columns including request_date (DATE). No business rows or inference were requested. `uv run --no-sync --offline python -B -m pytest -q tests/test_agent_metadata.py tests/test_local_agent.py` passed 16 tests in 6.92 seconds. Three new cases covered catalog filtering, missing storage/models and simulated writer contention.
 
@@ -613,7 +619,7 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 10. Pending tasks
 
-- Complete the [live acceptance checklist](docs/v1-acceptance.md). Verify the hosted CI run after an approved push. Phase 11 portfolio work is pending approval.
+- Complete the [live acceptance checklist](docs/v1-acceptance.md) and record the validation results.
 - MCP, Bedrock, RAG, vector databases, multi-agent architecture and cloud deployment are outside Version 1.0.
 
 - Defer daily partition footer checks, consistent snapshots with concurrent writes, trends, thresholds, scheduled quality checks and remediation.
@@ -624,12 +630,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Rehearse the Version 1.0 acceptance checklist and record any untested cases.
+1. Run the Version 1.0 acceptance checklist and record any untested cases.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-Branch `feature/nyc311-ai-reliability-agent` is at `796644d` (Phase 10.4.5). Phase 10.5 changes are local.
+The Phase 11 documentation branch `docs/nyc311-v1-documentation` starts from `e567926`, the merge of [PR #12](https://github.com/raobhaskara/urbanpulse-311/pull/12) into `main`.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

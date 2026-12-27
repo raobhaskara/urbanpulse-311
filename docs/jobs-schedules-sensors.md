@@ -394,7 +394,7 @@ Do not reset runtime state.
   instance handle. Phase 5.7.3 verified the restarted queue and one bounded scan.
   Schedule and sensor previews exercised writer guards without automatic dispatch.
   See PROJECT_STATUS.md section 8 for run IDs and reconciliation. The
-  [Phase 4 review](incremental-ingestion-design.md#phase-48-mentor-review)
+  [Phase 4 review](incremental-ingestion-design.md#phase-48-design-review)
   distinguishes offline coverage from earlier live evidence.
 - Keep publication skipping opt-in. Cross-publication business changes,
   timezone semantics, late visibility beyond one hour, deletions and
