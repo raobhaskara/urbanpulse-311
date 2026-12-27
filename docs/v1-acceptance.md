@@ -7,7 +7,7 @@ Open AI Assistant and enable **Show technical details** to confirm the provider.
 Submitting to OpenAI incurs usage and shares recent context and tool evidence.
 Use existing runs only. Keep triggers stopped and never manufacture a live failure.
 
-## Live rehearsal
+## Functional validation
 
 Record the date and outcome of each check. Leave untested cases open.
 

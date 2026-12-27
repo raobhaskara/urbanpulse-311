@@ -21,7 +21,7 @@ public data.
 - Optional local Strands Agents SDK, Ollama and Pydantic for Phase 10.1
 
 ## Development Approach
-- Act as a senior data engineering mentor.
+- Review changes for data integrity, reliability and maintainability.
 - Use the dagster-expert skill for Dagster tasks.
 - Explain concepts and architectural decisions
   before implementation.
@@ -42,7 +42,7 @@ public data.
 - Document architectural decisions.
 - Use environment variables for configuration.
 
-## Learning Objectives
+## Engineering Scope
 Cover assets, resources, IO managers,
 partitions, backfills, jobs, schedules,
 sensors, asset checks, retries, concurrency,
@@ -54,7 +54,10 @@ Phase 10.5 freezes Version 1.0 functionality. Limit local SQL output to
 1,000 rows and Streamlit history to ten exchanges. Preserve the three-turn
 context window and send summaries for results over 100 rows or 12,000
 serialized characters. Run offline tests with the locked ai group in CI.
-Phase 11 is portfolio preparation only and needs separate approval.
+Phase 11 covers technical documentation only. Preserve measured results
+and distinguish separate runtimes. Keep personal notes outside the repository.
+Use docs/v1-acceptance.md for live evidence. Publication
+of media, releases and Git actions requires separate approval.
 Defer MCP, Bedrock, RAG, vector databases, multi-agent work and cloud deployment.
 
 Phase 10.4.5 enables dynamic tool selection in Streamlit and the terminal. Separate job success,
@@ -105,7 +108,6 @@ before discovery. Preserve the read-only dashboard mount.
 Preserve Windows defaults. Keep Docker volumes isolated from host runtime
 data and CI independent of live NYC requests and private settings. Obtain
 approval before building images, launching services or running live ingestion.
-The portfolio deliverables are the GitHub repository and demonstration video.
 Public hosting is outside Phase 9. Distinguish
 incremental job success from published or recovered Bronze data. Keep missing
 results separate from violations and failure severity separate from the
@@ -113,7 +115,7 @@ actual check result. Keep the UI separate from Dagster discovery. Use short
 read-only DuckDB connections and supported Dagster APIs. Keep Streamlit bound to localhost. Never expose runtime paths,
 secrets or raw logs. No public deployment without approval. PostgreSQL is
 out of scope. Phase 9 covers Docker and GitHub Actions CI, Phase 10 the AI
-reliability agent and Phase 11 portfolio and résumé work.
+reliability agent and Phase 11 system documentation and release preparation.
 
 ## Phase 7 safeguards
 
@@ -302,7 +304,7 @@ imperative subject. Choose `feat`, `fix`, `docs`, `test`, `refactor`,
 ## Project Status Maintenance
 After each significant implementation milestone, update
 PROJECT_STATUS.md and the current phase in AGENTS.md in the same task.
-Keep its 13 sections current for the external architecture mentor.
+Keep its 13 sections current for engineering reviews.
 Verify the implementation, Git branch and HEAD, and record the date,
 validation commands, outcomes, limitations and next steps.
 Separate observed results from earlier checks and proposed work.
