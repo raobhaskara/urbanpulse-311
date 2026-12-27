@@ -1,5 +1,17 @@
 # Docker and GitHub Actions CI
 
+## Version 1.0 AI limitation
+
+The existing image installs the core and development dependencies. The AI Assistant
+page shows setup instructions because the optional AI group is absent. For the
+interview demo, run the [assistant locally](streamlit-dashboard.md#ai-assistant)
+with the Windows runtime and local Dagster webserver. Compose uses separate
+volumes, so its data and run history can differ. Never copy a provider key into the image.
+
+CI installs the locked AI group on the test runner, checks provider imports and
+runs offline tests with mocked providers. The image build stays independent.
+See the [acceptance checklist](v1-acceptance.md) for the smoke test scope.
+
 ## Phase 9.1 runtime configuration
 
 Windows users can keep the existing PowerShell launcher and dashboard commands. No Docker service is needed for these settings.

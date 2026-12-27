@@ -18,6 +18,7 @@ public data.
 
 - Docker and Docker Compose
 - GitHub Actions CI
+- Optional local Strands Agents SDK, Ollama and Pydantic for Phase 10.1
 
 ## Development Approach
 - Act as a senior data engineering mentor.
@@ -49,7 +50,49 @@ observability and deployment.
 
 ## Current Phase
 
-Phase 9.6 completed local validation. Hosted CI awaits an approved push.
+Phase 10.5 freezes Version 1.0 functionality. Limit local SQL output to
+1,000 rows and Streamlit history to ten exchanges. Preserve the three-turn
+context window and send summaries for results over 100 rows or 12,000
+serialized characters. Run offline tests with the locked ai group in CI.
+Phase 11 is portfolio preparation only and needs separate approval.
+Defer MCP, Bedrock, RAG, vector databases, multi-agent work and cloud deployment.
+
+Phase 10.4.5 enables dynamic tool selection in Streamlit and the terminal. Separate job success,
+incremental publication/recovery and individual model materializations.
+Timestamp order is a warning signal and cannot establish data completeness.
+Phase 10.4.2.1 classifies step exceptions only after run verification.
+Keep exception text local and transient. Return fixed messages and
+allowlisted classes only. A matched symptom does not prove root cause.
+Phase 10.4.2 adds standalone failure discovery and run details. Keep
+selected assets distinct from confirmed failed steps. Never expose raw
+logs, exception text or arbitrary tags. Report incomplete history.
+Phase 10.4.1 provides a standalone get_recent_runs tool. Reuse
+urbanpulse_311.dagster_monitoring for read-only history. Keep Streamlit
+caching in the dashboard and Strands imports in the optional agent layer.
+Keep monitoring read-only. Hide diagnostic evidence, SQL and usage behind
+Show technical details. Business Analytics, Pipeline Health and Failure
+Investigation suggestions only draft questions. Never invoke the agent on selection.
+Keep printing, process exits and .env loading outside the shared function.
+Only explicit submissions may trigger inference. Keep prior results in session
+state. Send bounded excerpts from at most three answers or clarifications,
+excluding result tables and errors. Clear context on New chat or provider/model
+change. Show successful tools separately from proposed SQL and keep unavailable
+usage distinct from zero.
+Require one successful metadata
+lookup before a single restricted SQL query. Keep the gold_agent demo
+metadata-only. Preserve SQLGlot validation and rebuilt statements with
+bound filter values. Use DISTINCT for lists. Keep bounded results local and send only
+summary metadata for large tables. Mock both SDKs
+in tests. Keep keys outside Git and do not run billable inference without approval.
+Keep reads short, read-only and restricted to approved Gold columns.
+Phase 10.1
+remains a standalone, tool-free CLI example. Keep Strands and Ollama
+in the optional `ai` group. Run its offline tests with
+`uv run --locked --offline --group ai python -m pytest tests/test_local_agent.py tests/test_agent_metadata.py tests/test_agent_sql.py tests/test_agent_analytics.py -v`.
+Keep Dagster discovery, Docker and
+Streamlit independent of the optional SDK. Do not claim live diagnosis or
+guaranteed thinking suppression. Keep existing diagnostics read-only.
+Phase 9 merged through PR #11 after hosted CI passed.
 Keep recorded sample counts separate from fresh checkout behavior. Keep Docker
 Dagster on host loopback port 3001 and Streamlit on 8502 to coexist
 with Windows. The Docker checkpoint starts at 2026-12-25T02:50:00Z.
@@ -70,7 +113,7 @@ actual check result. Keep the UI separate from Dagster discovery. Use short
 read-only DuckDB connections and supported Dagster APIs. Keep Streamlit bound to localhost. Never expose runtime paths,
 secrets or raw logs. No public deployment without approval. PostgreSQL is
 out of scope. Phase 9 covers Docker and GitHub Actions CI, Phase 10 the AI
-reliability agent and Phase 11 benchmarks and résumé work.
+reliability agent and Phase 11 portfolio and résumé work.
 
 ## Phase 7 safeguards
 
@@ -131,7 +174,7 @@ Phase 4.8.8 requires checkpoint-chain and latest publication validation
 before any fresh incremental API read. force_refresh overrides only the
 optional metadata skip. Preserve pending recovery first. Phase 5 covers
 jobs, schedules and sensors. Defer live cross-publication validation of
-business-field changes to Phase 11.
+business-field changes beyond Version 1.0.
 Default the initial scan to midnight UTC 14 days before launch. Reuse the committed floor on subsequent runs. The old daily
 archive and isolated trial data were deleted. See docs/partitions-backfills.md.
 Backfill waupkvcf and Silver reconciliation succeeded. Treat December 20

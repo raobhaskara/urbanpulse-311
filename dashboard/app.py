@@ -13,6 +13,7 @@ pages = [
     st.Page("views/business.py", title="Business Analytics", icon=":material/monitoring:", default=True),
     st.Page("views/pipeline_health.py", title="Pipeline Health", icon=":material/account_tree:"),
     st.Page("views/data_quality.py", title="Data Quality", icon=":material/fact_check:"),
+    st.Page("views/assistant.py", title="AI Assistant", icon=":material/auto_awesome:"),
 ]
 page = st.navigation(pages, position="hidden")
 

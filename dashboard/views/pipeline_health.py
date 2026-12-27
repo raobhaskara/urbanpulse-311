@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dagster_api import GOLD, SILVER, load_health
+from urbanpulse_311.dagster_monitoring import STALE_AFTER_HOURS
 
 LABELS = ("Successful", "Failed", "Active", "Success rate")
 COLORS = {"SUCCESS": "#00796D", "FAILURE": "#BC404B", "CANCELED": "#8796A5"}
@@ -33,7 +34,7 @@ def freshness(label, when, detail):
             st.badge("Unavailable", color="gray")
             st.write("—")
         else:
-            stale = datetime.now(UTC) - when > timedelta(hours=48)
+            stale = datetime.now(UTC) - when > timedelta(hours=STALE_AFTER_HOURS)
             st.badge("Stale" if stale else "Fresh", color="orange" if stale else "green")
             st.write(f"{when:%d %b %Y · %H:%M} UTC")
         st.caption(detail)
@@ -63,7 +64,7 @@ def render():
             st.error(f"Latest run failed · {runs[0]['Job']}. Inspect the run in Dagster.")
 
     st.subheader("Processing freshness", anchor=False)
-    st.caption("Stale after 48 hours · Processing timestamps do not guarantee source completeness.")
+    st.caption(f"Stale after {STALE_AFTER_HOURS} hours · Processing timestamps do not guarantee source completeness.")
     materials = health["materials"]
     for col, values in zip(st.columns(4), (
         ("Last successful ingestion", health["ingestion"], "Incremental job · Includes skips"),
