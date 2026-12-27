@@ -1,7 +1,7 @@
 [project]
 name = "urbanpulse_311"
 requires-python = ">=3.12,<3.13"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
     "dagster==1.13.35",
     "dagster-dbt==0.29.35",

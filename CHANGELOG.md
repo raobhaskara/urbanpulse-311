@@ -1,8 +1,8 @@
 # Release notes
 
-## Version 1.0 · Release candidate
+## 1.0.0 (unreleased)
 
-Functional scope frozen on December 26, 2026. [PR #12](https://github.com/raobhaskara/urbanpulse-311/pull/12) merged the AI assistant and acceptance changes into main. A Git tag and published GitHub release are pending.
+UrbanPulse 311 brings NYC service requests from the public API into a local analytics dashboard. This first release covers historical loads, incremental updates, data quality checks and a read-only AI assistant.
 
 ### What users can do
 
@@ -21,7 +21,7 @@ The assistant retains ten exchanges and uses excerpts from at most three earlier
 ### Acceptance evidence
 
 - The [Docker exercise](docs/docker-deployment.md#phase-94-live-demonstration) reconciled 15,248 distinct requests. A warning flagged seven early closures.
-- The local full-suite run passed 494 tests with 34 Dagster warnings. The subsequent 93-test focused run includes an additional truncation case and overlaps the full suite.
+- The 1.0.0 offline suite passed all 495 tests with 34 Dagster warnings. Dagster loaded the definitions on Windows and in a network-disabled Linux container.
 - [PR CI](https://github.com/raobhaskara/urbanpulse-311/actions/runs/51996751468) passed dependency installation, manifest generation, definition discovery, offline tests and Docker validation.
 
 Before release, complete the [functional validation checklist](docs/v1-acceptance.md). See [deferred work](docs/deferred-features.md) for limitations and future options.

@@ -1,6 +1,6 @@
-﻿# UrbanPulse 311 project status
+# UrbanPulse 311 project status
 
-**Phase 11 — System documentation, December 26, 2026.** The [README](README.md), [architecture and agent diagrams](docs/architecture.md), [release notes](CHANGELOG.md) and [deferred scope](docs/deferred-features.md) describe the Version 1.0 release candidate. Functional scope remains frozen.
+**Phase 11.5.3 — Offline release validation, December 26, 2026.** The [README](README.md), [architecture and agent diagrams](docs/architecture.md), [release notes](CHANGELOG.md) and [deferred scope](docs/deferred-features.md) describe the unpublished 1.0.0 release. Functional scope remains frozen.
 
 **Phase 10.4.5 — Streamlit integration, December 26, 2026.** One [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) conversation supports Gold analytics, pipeline health and failure investigation. Technical details reveal saved evidence without another model request. The selected offline suites passed 145 tests in 74 seconds with one existing Dagster backfill_policy beta warning. The owner subsequently demonstrated a failed-run investigation in Streamlit.
 
@@ -79,7 +79,7 @@ Verified on Windows x64 using PowerShell, `uv --version`, and the project interp
 | HTTPX | 0.29.0 |
 | PyArrow | 26.0.1 |
 | pytest | 9.2.0 |
-| urbanpulse_311 | 0.1.0 |
+| urbanpulse_311 | 1.0.0 verified in an isolated release environment |
 | Strands Agents SDK (optional) | 1.71.0 |
 | Ollama Python client (optional) | 0.6.5 |
 | Pydantic | 2.14.4 |
@@ -598,6 +598,10 @@ Inspect [open conflicts](docs/incremental-ingestion-design.md#481-silver-conflic
 
 The restart test was manual. This review did not repeat it or establish current server uptime. Schedule and sensor state transitions remain untested.
 
+**Phase 11.5.2 validation (2026-12-26).** `uv lock --check --offline` passed for 176 packages. The lockfile diff changes only the local project version. `git diff --check` passed.
+
+**Phase 11.5.3 (2026-12-26).** A temporary copy of tracked files passed locked offline installation with the AI group, dbt parse, `dg check defs` and `python -m pytest -q tests --tb=short --show-capture=no` (495 passed, 34 Dagster warnings, 559.77 seconds). Compose validation, Docker build and network-disabled container discovery passed. Targeted tracked-file and credential pattern checks found no matches for private runtime artifacts or tested secrets. See [acceptance evidence](docs/v1-acceptance.md) for scope and open live checks.
+
 ## 9. Known issues and technical debt
 
 - The SQL row cap bounds returned rows. Query cost and bytes per row still vary. A truncated preview cannot establish the total.
@@ -630,12 +634,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Run the Version 1.0 acceptance checklist and record any untested cases.
+1. Review live acceptance gaps and obtain approval for any live checks. Verify hosted CI on the release revision before merging.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-The Phase 11 documentation branch `docs/nyc311-v1-documentation` starts from `e567926`, the merge of [PR #12](https://github.com/raobhaskara/urbanpulse-311/pull/12) into `main`.
+The local `release/v1.0.0` branch starts from `a7bbdcb`, the merge of [PR #13](https://github.com/raobhaskara/urbanpulse-311/pull/13) into `main`. [CI passed on that base](https://github.com/raobhaskara/urbanpulse-311/actions/runs/52047975971). Local offline validation passed. Release branch CI, live acceptance, tagging and publication remain pending.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.

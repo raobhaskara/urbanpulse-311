@@ -6,7 +6,7 @@
 
 A request opened in July can close in December. Counting requests by the date they were updated would move July demand into December. UrbanPulse uses creation dates for historical reporting and source update timestamps to discover changes. It keeps the original observations so a failed downstream load can be replayed locally.
 
-[Architecture](docs/architecture.md) · [Acceptance checks](docs/v1-acceptance.md) · [Setup](#quick-start) · [Release notes](CHANGELOG.md)
+[Architecture](docs/architecture.md) · [Acceptance checks](docs/v1-acceptance.md) · [Setup](#quick-start) · [Version 1.0.0 notes](CHANGELOG.md) · [GitHub releases](https://github.com/raobhaskara/urbanpulse-311/releases)
 
 [![Business Analytics showing daily demand, borough totals and request status for December 1–23, 2026](docs/images/business-analytics.png)](docs/images/business-analytics.png)
 
