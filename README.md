@@ -8,9 +8,9 @@ A request opened in July can close in December. Counting requests by the date th
 
 [Architecture](docs/architecture.md) · [Acceptance checks](docs/v1-acceptance.md) · [Setup](#quick-start) · [Version 1.0.0 notes](CHANGELOG.md) · [GitHub releases](https://github.com/raobhaskara/urbanpulse-311/releases)
 
-[![Business Analytics showing daily demand, borough totals and request status for December 1–23, 2026](docs/images/business-analytics.png)](docs/images/business-analytics.png)
+**[▶ Watch the project demo on YouTube (9 minutes)](https://youtu.be/IN-7bvvhaZc)**
 
-*Local Gold data for December 1–23, 2026. Of 253,158 loaded requests, 76.38% were marked closed at refresh. Select any image to open the full-resolution PNG.*
+[![UrbanPulse 311 video walkthrough of the NYC data pipeline with Dagster, dbt and AI](docs/images/urbanpulse-demo.png)](https://youtu.be/IN-7bvvhaZc)
 
 ## What the pipeline demonstrated
 
@@ -58,6 +58,10 @@ The October 13, 2026 creation window ends at the start of October 14. The expect
 </details>
 
 ## Explore the dashboard
+
+[![Business Analytics showing daily demand, borough totals and request status for December 1–23, 2026](docs/images/business-analytics.png)](docs/images/business-analytics.png)
+
+*Local Gold data for December 1–23, 2026. Of 253,158 loaded requests, 76.38% were marked closed at refresh. Select a dashboard screenshot to open the full-resolution PNG.*
 
 | Page | Try this |
 | --- | --- |

@@ -1,6 +1,6 @@
 # UrbanPulse 311 project status
 
-**Phase 11.5.3 — Offline release validation, December 26, 2026.** The [README](README.md), [architecture and agent diagrams](docs/architecture.md), [release notes](CHANGELOG.md) and [deferred scope](docs/deferred-features.md) describe the unpublished 1.0.0 release. Functional scope remains frozen.
+**Phase 11.5.8 — Demonstration video, December 26, 2026.** The [README](README.md), [architecture and agent diagrams](docs/architecture.md), [release notes](CHANGELOG.md) and [deferred scope](docs/deferred-features.md) describe [v1.0.0](https://github.com/raobhaskara/urbanpulse-311/releases/tag/v1.0.0). The public release links to the [YouTube walkthrough](https://youtu.be/IN-7bvvhaZc). Functional scope remains frozen.
 
 **Phase 10.4.5 — Streamlit integration, December 26, 2026.** One [AI Assistant](docs/streamlit-dashboard.md#ai-assistant) conversation supports Gold analytics, pipeline health and failure investigation. Technical details reveal saved evidence without another model request. The selected offline suites passed 145 tests in 74 seconds with one existing Dagster backfill_policy beta warning. The owner subsequently demonstrated a failed-run investigation in Streamlit.
 
@@ -634,12 +634,12 @@ The restart test was manual. This review did not repeat it or establish current 
 
 ## 11. Recommended next steps
 
-1. Review live acceptance gaps and obtain approval for any live checks. Verify hosted CI on the release revision before merging.
+1. Review live acceptance gaps and obtain approval for any live checks.
 2. Obtain separate approvals for implementation, Git actions and any live validation.
 
 ## 12. Git branch and latest commit
 
-The local `release/v1.0.0` branch starts from `a7bbdcb`, the merge of [PR #13](https://github.com/raobhaskara/urbanpulse-311/pull/13) into `main`. [CI passed on that base](https://github.com/raobhaskara/urbanpulse-311/actions/runs/52047975971). Local offline validation passed. Release branch CI, live acceptance, tagging and publication remain pending.
+The documentation branch `docs/nyc311-video-demo` starts from `f08a0a9`, the merge of [PR #14](https://github.com/raobhaskara/urbanpulse-311/pull/14) and the target of tag `v1.0.0`. [Post-merge CI](https://github.com/raobhaskara/urbanpulse-311/actions/runs/52072045148) passed on retry after a Docker registry error.
 
 - Local HEAD at Phase 4.8.8 review was `d8e840f`. The Phase 4.8 hardening changes were uncommitted at review time.
 - The [Phase 4 branch](https://github.com/raobhaskara/urbanpulse-311/tree/feature/nyc311-incremental-ingestion) starts from `62dbe91` (Phase 3 PR #5). See the [latest commit](https://github.com/raobhaskara/urbanpulse-311/commits/feature/nyc311-incremental-ingestion) for the current review revision.
