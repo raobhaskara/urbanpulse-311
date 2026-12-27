@@ -7,6 +7,14 @@ Open AI Assistant and enable **Show technical details** to confirm the provider.
 Submitting to OpenAI incurs usage and shares recent context and tool evidence.
 Use existing runs only. Keep triggers stopped and never manufacture a live failure.
 
+## Release preparation · December 26, 2026
+
+[CI on the base commit](https://github.com/raobhaskara/urbanpulse-311/actions/runs/52047975971) passed on `a7bbdcb` before the package version changed. Hosted CI for the release branch remains pending.
+
+Local validation used a temporary copy of tracked files on Windows with Python 3.12.10 and isolated runtime directories. The locked install included the AI group and reported package version 1.0.0. Fresh dbt parsing and Dagster discovery passed. The offline suite passed 495 tests in 559.77 seconds with 34 Dagster beta and deprecation warnings. Compose validation and the Docker build passed. The Linux image loaded definitions with networking disabled.
+
+All seven live scenarios below remain open. Offline fixtures cover follow-up queries, freshness, truncation and chat history. This run did not query NYC or a live model.
+
 ## Functional validation
 
 Record the date and outcome of each check. Leave untested cases open.

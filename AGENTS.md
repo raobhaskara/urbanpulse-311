@@ -54,7 +54,8 @@ Phase 10.5 freezes Version 1.0 functionality. Limit local SQL output to
 1,000 rows and Streamlit history to ten exchanges. Preserve the three-turn
 context window and send summaries for results over 100 rows or 12,000
 serialized characters. Run offline tests with the locked ai group in CI.
-Phase 11 covers technical documentation only. Preserve measured results
+Phase 11.5.3 completed offline validation for 1.0.0. Live acceptance remains open.
+Keep the release unpublished pending validation and approval. Preserve measured results
 and distinguish separate runtimes. Keep personal notes outside the repository.
 Use docs/v1-acceptance.md for live evidence. Publication
 of media, releases and Git actions requires separate approval.
